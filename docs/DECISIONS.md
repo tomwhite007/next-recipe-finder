@@ -6,6 +6,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 | --- | --- | --- |
 | [ADR-001](#adr-001-standardise-on-a-light-only-palette) | Standardise on a light-only palette | Accepted |
 | [ADR-002](#adr-002-unified-get-form-via-html5-form-attribute) | Unified GET form via HTML5 `form` attribute | Accepted |
+| [ADR-003](#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes) | Hybrid test placement (co-located modules and top-level `tests/` for routes) | Accepted |
 
 ---
 
@@ -45,3 +46,22 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   3. `pages/index.tsx`: Remove the shared `formId` constant/prop; pass `selectedCategories` and `selectedAreas` to `<SearchBar>` and `searchQuery` to `<FilterPanel>`.
   4. `components/SearchBar.test.tsx` & `components/FilterPanel.test.tsx`: Replace `form={formId}` attribute assertions with assertions confirming hidden inputs preserve active filters/search and omit `page`.
   5. `docs/DECISIONS.md`: Mark ADR-002 as `Superseded` and log the reversal rationale in a new ADR.
+
+---
+
+## ADR-003: Hybrid Test Placement (Co-Located Modules and Top-Level `tests/` for Routes)
+
+- **Status:** Accepted
+- **Context:** The starter repository already co-locates component tests (`components/*.test.tsx`) beside their components. Under Next.js Pages Router's default `pageExtensions` (`ts`, `tsx`, `js`, `jsx`), however, placing `*.test.ts(x)` files inside `pages/` or `pages/api/` causes Next.js to treat them as application or API routes—breaking `next build` or registering test files as production endpoints.
+- **Decision:** Adopt a hybrid test layout:
+  - **Co-locate unit and component tests** (`*.test.ts` / `*.test.tsx`) alongside source files in non-routed directories (`components/`, `lib/`, `hooks/`, `utils/`).
+  - **Never place test files under `pages/`.** Mirror page and API route tests under a top-level `tests/` directory (`tests/api/...` for `pages/api/*` handlers, and `tests/pages/...` for `pages/*` routes and `getServerSideProps` integration tests).
+  - **Keep Playwright end-to-end specs in `e2e/`** (separate from Jest unit/integration runs).
+  - Rely on Jest's default `**/?(*.)+(spec|test).[jt]s?(x)` matching so `tests/**/*.test.ts(x)` is discovered automatically without extra Jest configuration (adding `e2e/` to Jest's `testPathIgnorePatterns` when Playwright specs are introduced in Block 8).
+- **Alternatives Considered:**
+  - *Centralised root `__tests__/` for every test:* Idiomatic in Next.js's Jest documentation and avoids route collisions, but requires moving the six provided starter `components/*.test.tsx` files or mixing two conventions for components, and reduces locality when editing domain modules and UI primitives.
+  - *Co-located tests inside `pages/` via custom `pageExtensions` (e.g. `['page.tsx', 'api.ts']`):* Keeps all tests adjacent to their source, but requires renaming every route (`index.page.tsx`, `[id].page.tsx`, `health.api.ts`) away from standard Next.js conventions.
+- **Trade-offs & Consequences:**
+  - Preserves the starter repository's existing co-located `components/*.test.tsx` convention with zero churn.
+  - Eliminates Pages Router route-collision risk without non-standard `.page.tsx` filenames.
+  - Keeps route tests (`tests/pages/` and `tests/api/`) easy to scan as a single directory tree while keeping unit/component tests right beside the code they cover.
