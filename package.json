@@ -13,6 +13,7 @@
     "test:coverage": "jest --coverage"
   },
   "dependencies": {
+    "lru-cache": "11.6.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
