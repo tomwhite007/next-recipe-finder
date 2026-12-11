@@ -8,6 +8,7 @@ export interface Meal {
   strMeal: string;
   strCategory: string | null;
   strArea: string | null;
+  strCountry?: string | null;
   strInstructions: string | null;
   strMealThumb: string | null;
   strTags: string | null;
@@ -20,6 +21,8 @@ export interface MealSummary {
   idMeal: string;
   strMeal: string;
   strMealThumb: string | null;
+  strArea?: string | null;
+  strCountry?: string | null;
 }
 
 export interface Category {

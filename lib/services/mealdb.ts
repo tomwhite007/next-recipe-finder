@@ -91,6 +91,11 @@ type MealLookupCacheEntry =
   | { status: "not_found" }
   | { status: "invalid_id" };
 
+interface AreaMetadata {
+  areas: string[];
+  countriesByArea: Record<string, string[]>;
+}
+
 const INGREDIENT_FIELD_PATTERN = /^strIngredient([1-9]\d*)$/;
 const MEASURE_FIELD_PATTERN = /^strMeasure([1-9]\d*)$/;
 
@@ -105,6 +110,7 @@ const mealSchema = z
     strMeal: z.string(),
     strCategory: nullableStringToNull,
     strArea: nullableStringToNull,
+    strCountry: nullableStringToNull,
     strInstructions: nullableStringToNull,
     strMealThumb: nullableStringToNull,
     strTags: nullableStringToNull,
@@ -116,6 +122,7 @@ const mealSchema = z
       strMeal: raw.strMeal,
       strCategory: raw.strCategory,
       strArea: raw.strArea,
+      strCountry: raw.strCountry,
       strInstructions: raw.strInstructions,
       strMealThumb: raw.strMealThumb,
       strTags: raw.strTags,
@@ -163,6 +170,8 @@ const mealSummarySchema = z.object({
   idMeal: z.string().trim().min(1),
   strMeal: z.string(),
   strMealThumb: nullableStringToNull,
+  strArea: nullableStringToNull,
+  strCountry: nullableStringToNull,
 });
 
 const categoryItemSchema = z.object({
@@ -171,6 +180,7 @@ const categoryItemSchema = z.object({
 
 const areaItemSchema = z.object({
   strArea: z.string().nullish(),
+  strCountry: z.string().nullish(),
 });
 
 const baseUrlSchema = z
@@ -283,10 +293,7 @@ function extractMealsField(payload: unknown): unknown {
   return (payload as { meals: unknown }).meals;
 }
 
-function parseMetadataListPayload(
-  payload: unknown,
-  field: "strCategory" | "strArea",
-): string[] {
+function parseCategoryListPayload(payload: unknown): string[] {
   const meals = extractMealsField(payload);
   if (meals === null) {
     return [];
@@ -294,16 +301,15 @@ function parseMetadataListPayload(
   if (!Array.isArray(meals)) {
     throw new MealDbRequestError({
       code: "INVALID_RESPONSE",
-      message: `TheMealDB ${field} list payload is not an array.`,
+      message: "TheMealDB strCategory list payload is not an array.",
     });
   }
 
-  const schema = field === "strCategory" ? categoryItemSchema : areaItemSchema;
-  const parsed = z.array(schema).safeParse(meals);
+  const parsed = z.array(categoryItemSchema).safeParse(meals);
   if (!parsed.success) {
     throw new MealDbRequestError({
       code: "INVALID_RESPONSE",
-      message: `TheMealDB ${field} list contains invalid items.`,
+      message: "TheMealDB strCategory list contains invalid items.",
     });
   }
 
@@ -311,16 +317,11 @@ function parseMetadataListPayload(
   const values: string[] = [];
 
   for (const item of parsed.data) {
-    const rawValue =
-      field === "strCategory"
-        ? (item as { strCategory?: string | null }).strCategory
-        : (item as { strArea?: string | null }).strArea;
-
-    if (typeof rawValue !== "string") {
+    if (typeof item.strCategory !== "string") {
       continue;
     }
 
-    const trimmed = rawValue.trim();
+    const trimmed = item.strCategory.trim();
     if (trimmed.length === 0) {
       continue;
     }
@@ -337,6 +338,78 @@ function parseMetadataListPayload(
   return values.sort((a, b) =>
     a.localeCompare(b, "en-GB", { sensitivity: "base" }),
   );
+}
+
+function parseAreaMetadataPayload(payload: unknown): AreaMetadata {
+  const meals = extractMealsField(payload);
+  if (meals === null) {
+    return { areas: [], countriesByArea: {} };
+  }
+  if (!Array.isArray(meals)) {
+    throw new MealDbRequestError({
+      code: "INVALID_RESPONSE",
+      message: "TheMealDB strArea list payload is not an array.",
+    });
+  }
+
+  const parsed = z.array(areaItemSchema).safeParse(meals);
+  if (!parsed.success) {
+    throw new MealDbRequestError({
+      code: "INVALID_RESPONSE",
+      message: "TheMealDB strArea list contains invalid items.",
+    });
+  }
+
+  const seenAreas = new Set<string>();
+  const seenCountriesByArea = new Map<string, Set<string>>();
+  const areas: string[] = [];
+  const countriesByArea: Record<string, string[]> = {};
+
+  for (const item of parsed.data) {
+    if (typeof item.strArea !== "string") {
+      continue;
+    }
+
+    const trimmedArea = item.strArea.trim();
+    if (trimmedArea.length === 0) {
+      continue;
+    }
+
+    const areaKey = trimmedArea.toLowerCase();
+    if (!seenAreas.has(areaKey)) {
+      seenAreas.add(areaKey);
+      areas.push(trimmedArea);
+    }
+
+    if (typeof item.strCountry !== "string") {
+      continue;
+    }
+
+    const trimmedCountry = item.strCountry.trim();
+    if (trimmedCountry.length === 0) {
+      continue;
+    }
+
+    let seenCountries = seenCountriesByArea.get(areaKey);
+    if (!seenCountries) {
+      seenCountries = new Set<string>();
+      seenCountriesByArea.set(areaKey, seenCountries);
+    }
+
+    const countryKey = trimmedCountry.toLowerCase();
+    if (seenCountries.has(countryKey)) {
+      continue;
+    }
+
+    seenCountries.add(countryKey);
+    const list = countriesByArea[areaKey] ?? [];
+    list.push(trimmedCountry);
+    countriesByArea[areaKey] = list;
+  }
+
+  areas.sort((a, b) => a.localeCompare(b, "en-GB", { sensitivity: "base" }));
+
+  return { areas, countriesByArea };
 }
 
 function parseMealSummaryListPayload(payload: unknown): MealSummary[] {
@@ -480,6 +553,22 @@ function canonicaliseAgainstAllowlist(
   return canonical;
 }
 
+function resolveAreaQueryTargets(
+  appliedAreas: readonly string[],
+  countriesByArea: Record<string, string[]>,
+): string[] {
+  const targets: string[] = [];
+  for (const area of appliedAreas) {
+    const countries = countriesByArea[area.toLowerCase()];
+    if (countries && countries.length > 0) {
+      targets.push(...countries);
+    } else {
+      targets.push(area);
+    }
+  }
+  return dedupeFilterInputs(targets);
+}
+
 async function toServiceResult<T>(
   operation: () => Promise<T>,
 ): Promise<ServiceResult<T>> {
@@ -572,7 +661,7 @@ export function createMealDbService(
         CACHE_KEY_PREFIXES.categories,
         async () => {
           const payload = await fetchMealDbJson("list.php?c=list");
-          return parseMetadataListPayload(payload, "strCategory");
+          return parseCategoryListPayload(payload);
         },
         {
           ttlMs: METADATA_TTL_MS,
@@ -582,20 +671,28 @@ export function createMealDbService(
     );
   }
 
-  function getAreas(): Promise<ServiceResult<string[]>> {
+  function getAreaMetadata(): Promise<ServiceResult<AreaMetadata>> {
     return toServiceResult(() =>
       cache.getOrSet(
         CACHE_KEY_PREFIXES.areas,
         async () => {
           const payload = await fetchMealDbJson("list.php?a=list");
-          return parseMetadataListPayload(payload, "strArea");
+          return parseAreaMetadataPayload(payload);
         },
         {
           ttlMs: METADATA_TTL_MS,
-          shouldCache: (items) => items.length > 0,
+          shouldCache: (meta) => meta.areas.length > 0,
         },
       ),
     );
+  }
+
+  async function getAreas(): Promise<ServiceResult<string[]>> {
+    const result = await getAreaMetadata();
+    if (!result.ok) {
+      return result;
+    }
+    return { ok: true, data: result.data.areas };
   }
 
   function fetchCategoryMeals(
@@ -642,7 +739,11 @@ export function createMealDbService(
     availableCategories?: readonly string[],
     availableAreas?: readonly string[],
   ): Promise<
-    ServiceResult<{ appliedCategories: string[]; appliedAreas: string[] }>
+    ServiceResult<{
+      appliedCategories: string[];
+      appliedAreas: string[];
+      countriesByArea: Record<string, string[]>;
+    }>
   > {
     const needCategories =
       requestedCategories.length > 0 && availableCategories === undefined;
@@ -651,7 +752,7 @@ export function createMealDbService(
 
     const [categoriesResult, areasResult] = await Promise.all([
       needCategories ? getCategories() : Promise.resolve(null),
-      needAreas ? getAreas() : Promise.resolve(null),
+      needAreas ? getAreaMetadata() : Promise.resolve(null),
     ]);
 
     if (categoriesResult !== null && !categoriesResult.ok) {
@@ -665,7 +766,11 @@ export function createMealDbService(
       availableCategories ??
       (categoriesResult?.ok ? categoriesResult.data : []);
     const areaAllowlist =
-      availableAreas ?? (areasResult?.ok ? areasResult.data : []);
+      availableAreas ?? (areasResult?.ok ? areasResult.data.areas : []);
+    const countriesByArea = areasResult?.ok
+      ? areasResult.data.countriesByArea
+      : (cache.get<AreaMetadata>(CACHE_KEY_PREFIXES.areas)?.countriesByArea ??
+        {});
 
     return {
       ok: true,
@@ -681,6 +786,7 @@ export function createMealDbService(
           requestedAreas.length > 0
             ? canonicaliseAgainstAllowlist(requestedAreas, areaAllowlist)
             : [],
+        countriesByArea,
       },
     };
   }
@@ -717,7 +823,8 @@ export function createMealDbService(
       return filterResolution;
     }
 
-    const { appliedCategories, appliedAreas } = filterResolution.data;
+    const { appliedCategories, appliedAreas, countriesByArea } =
+      filterResolution.data;
 
     if (
       (requestedCategories.length > 0 && appliedCategories.length === 0) ||
@@ -732,6 +839,8 @@ export function createMealDbService(
         },
       };
     }
+
+    const areaTargets = resolveAreaQueryTargets(appliedAreas, countriesByArea);
 
     if (search.length > 0) {
       const searchResult = await toServiceResult(() =>
@@ -754,9 +863,14 @@ export function createMealDbService(
         return searchResult;
       }
 
+      const expandedAreas = dedupeFilterInputs([
+        ...appliedAreas,
+        ...areaTargets,
+      ]);
+
       const filtered = filterMeals(searchResult.data, {
         categories: appliedCategories,
-        areas: appliedAreas,
+        areas: expandedAreas,
       });
 
       return {
@@ -771,7 +885,7 @@ export function createMealDbService(
 
     const [categoryResults, areaResults] = await Promise.all([
       Promise.all(appliedCategories.map((category) => fetchCategoryMeals(category))),
-      Promise.all(appliedAreas.map((area) => fetchAreaMeals(area))),
+      Promise.all(areaTargets.map((areaTarget) => fetchAreaMeals(areaTarget))),
     ]);
 
     for (const result of categoryResults) {

@@ -90,6 +90,10 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - Avoids N+1 detail fetches on list pages while properly supporting combined `search` + multi-select `category` + `area` queries.
   - Keeps `lib/domain/filters.ts` concise with a smaller public API and a clear boundary between mathematical set invariants (`unionMealLists` / `intersectMealLists`) and simple predicate filtering (`filterMeals`).
   - Assumes TheMealDB's `search.php` continues to return unique `idMeal` entries per query; if an upstream anomaly were ever observed, deduplication can be added at the service boundary in `lib/services/mealdb.ts` without changing the domain contract.
+- **Live Contract Update (Post-Block 3b/3c Verification):**
+  - This ADR was written before empirical `curl` verification of the live API (`docs/themealdb-api-contract.md`). Probing showed two discrepancies against the original `Context` assumptions above, neither of which invalidates the two-path architecture:
+    1. `filter.php` responses now include nullable `strArea` and `strCountry` fields alongside `{ idMeal, strMeal, strMealThumb }`, while still accepting only a single filter value per request and omitting `strCategory` and detail fields—so the two-path composition strategy remains necessary.
+    2. TheMealDB has undergone a partial `strArea → strCountry` migration in which `filter.php?a=` returns `{"meals": null}` for major demonyms listed by `list.php?a=list` (`American`, `French`, `Indian`, `Afghan`, `Belgian`, `Dominican`), whereas querying `strCountry` (`United States`, `France`, `India`, `Afghanistan`, `Belgium`, `Dominica`) succeeds across both legacy and migrated meals. Accordingly, Block 3c preserves canonical `strArea` demonyms as user-facing labels and URL parameters, caches the `strArea → strCountry[]` map from `list.php?a=list`, resolves demonyms to `strCountry` targets on Path 2 (`filter.php?a=`), and matches both `strArea` and `strCountry` inside `filterMeals` on Path 1 (`search.php`).
 
 ---
 

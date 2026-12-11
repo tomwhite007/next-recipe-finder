@@ -105,12 +105,17 @@ export function filterMeals(
   const areaSet = normaliseFilterSet(criteria.areas);
 
   return meals.filter((meal) => {
+    const mealCategory = (meal.strCategory ?? "").trim().toLowerCase();
+    const mealArea = (meal.strArea ?? "").trim().toLowerCase();
+    const mealCountry = (meal.strCountry ?? "").trim().toLowerCase();
+
     const matchesCategory =
       categorySet.size === 0 ||
-      categorySet.has((meal.strCategory ?? "").trim().toLowerCase());
+      (mealCategory.length > 0 && categorySet.has(mealCategory));
     const matchesArea =
       areaSet.size === 0 ||
-      areaSet.has((meal.strArea ?? "").trim().toLowerCase());
+      (mealArea.length > 0 && areaSet.has(mealArea)) ||
+      (mealCountry.length > 0 && areaSet.has(mealCountry));
 
     return matchesCategory && matchesArea;
   });
@@ -124,9 +129,11 @@ export function sortMealsByName<
   T extends Pick<MealSummary, "idMeal" | "strMeal">,
 >(meals: readonly T[]): T[] {
   return [...meals].sort((a, b) => {
-    const nameOrder = a.strMeal.localeCompare(b.strMeal, "en-GB", {
-      sensitivity: "base",
-    });
+    const nameOrder = a.strMeal
+      .trim()
+      .localeCompare(b.strMeal.trim(), "en-GB", {
+        sensitivity: "base",
+      });
     if (nameOrder !== 0) {
       return nameOrder;
     }

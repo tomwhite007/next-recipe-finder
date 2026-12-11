@@ -234,12 +234,16 @@ export function parseMealId(raw: unknown): string | null {
  * Maps a full `Meal` or `MealSummary` record to a minimal serialisable card DTO.
  */
 export function toMealCardDto(meal: Meal | MealSummary): MealCardDto {
+  const area =
+    ("strArea" in meal ? nullableTrimmed(meal.strArea) : null) ??
+    ("strCountry" in meal ? nullableTrimmed(meal.strCountry) : null);
+
   return {
     id: meal.idMeal,
     name: meal.strMeal.trim(),
     thumbnail: safeMealThumbUrl(meal.strMealThumb),
     category: "strCategory" in meal ? nullableTrimmed(meal.strCategory) : null,
-    area: "strArea" in meal ? nullableTrimmed(meal.strArea) : null,
+    area,
   };
 }
 
@@ -251,7 +255,7 @@ export function toMealDetailDto(meal: Meal): MealDetailDto {
     id: meal.idMeal,
     name: meal.strMeal.trim(),
     category: nullableTrimmed(meal.strCategory),
-    area: nullableTrimmed(meal.strArea),
+    area: nullableTrimmed(meal.strArea) ?? nullableTrimmed(meal.strCountry),
     thumbnail: safeMealThumbUrl(meal.strMealThumb),
     instructions: parseInstructions(meal.strInstructions),
     ingredients: parseIngredients(meal),

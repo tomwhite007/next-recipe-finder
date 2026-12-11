@@ -5,6 +5,8 @@
 **Requirements Covered:** `REQUIREMENTS.md` 1.5, 2.1, 2.3–2.5, 5.1–5.6, 6.1–6.3, 7.1–7.2, 8.1 (API service tests), General Must Haves (TypeScript)  
 **Suggested Commit:** `feat(api): add resilient cached TheMealDB service with timeouts and error handling`
 
+> **Follow-up Refinements:** Extended by [Block 3b](./block-3b-themealdb-api-contract-verification.md) (live contract verification & dynamic `1..N` ingredients) and [Block 3c](./block-3c-area-country-resolution-and-sort-trim.md) (`strArea`/`strCountry` resolution & trimmed meal-name sorting).
+
 ---
 
 ## Goal

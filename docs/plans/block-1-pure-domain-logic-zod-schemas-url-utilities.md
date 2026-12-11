@@ -5,6 +5,8 @@
 **Requirements Covered:** `REQUIREMENTS.md` 2.3–2.5, 4.1–4.7, 5.4–5.6, 7.2, General Must Haves (TypeScript)  
 **Suggested Commit:** `feat(domain): add query validation, filter algebra, pagination, and meal parsers`
 
+> **Follow-up Refinements:** Extended by [Block 3b](./block-3b-themealdb-api-contract-verification.md) (live contract verification & dynamic `1..N` ingredients) and [Block 3c](./block-3c-area-country-resolution-and-sort-trim.md) (`strArea`/`strCountry` resolution & trimmed meal-name sorting).
+
 ---
 
 ## Goal

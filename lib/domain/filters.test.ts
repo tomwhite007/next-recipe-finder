@@ -157,6 +157,24 @@ describe("filterMeals", () => {
       ),
     ).toEqual(["1", "2"]);
   });
+
+  it("matches meals by strCountry when strArea is null or differs from the demonym", () => {
+    const belgianMeal: Meal = {
+      ...makeMeal("6", "Belgian Waterzooi", "Chicken", null),
+      strCountry: "Belgium",
+    };
+    const indianMeal: Meal = {
+      ...makeMeal("7", "Chicken Handi", "Chicken", "India"),
+      strCountry: "India",
+    };
+
+    const result = filterMeals([...meals, belgianMeal, indianMeal], {
+      categories: ["Chicken"],
+      areas: ["Belgian", "Belgium", "Indian", "India"],
+    });
+
+    expect(result.map((meal) => meal.idMeal)).toEqual(["6", "7"]);
+  });
 });
 
 describe("sortMealsByName", () => {
@@ -173,5 +191,21 @@ describe("sortMealsByName", () => {
 
     expect(sorted.map((meal) => meal.idMeal)).toEqual(["10", "20", "15", "30"]);
     expect(input).toEqual(snapshot);
+  });
+
+  it("trims leading whitespace in strMeal when sorting", () => {
+    const input = [
+      makeSummary("52885", " Bubble & Squeak"),
+      makeSummary("52768", "Apple & Blackberry Crumble"),
+      makeSummary("52800", "Baked Salmon"),
+    ];
+
+    const sorted = sortMealsByName(input);
+
+    expect(sorted.map((meal) => meal.idMeal)).toEqual([
+      "52768",
+      "52800",
+      "52885",
+    ]);
   });
 });

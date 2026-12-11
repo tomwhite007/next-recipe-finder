@@ -344,4 +344,37 @@ describe("toMealDetailDto", () => {
       { ingredient: "Spring Onion", measure: "2 chopped" },
     ]);
   });
+
+  it("falls back to strCountry when strArea is null or blank while preferring strArea when present", () => {
+    const fallbackMeal = makeBaseMeal({
+      strArea: null,
+      strCountry: "  Belgium ",
+    });
+    const preferAreaMeal = makeBaseMeal({
+      strArea: "Japanese",
+      strCountry: "Japan",
+    });
+    const neitherMeal = makeBaseMeal({
+      strArea: " ",
+      strCountry: null,
+    });
+    const summaryWithCountry: MealSummary = {
+      idMeal: "53466",
+      strMeal: "Belgian Waterzooi Chicken",
+      strMealThumb:
+        "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
+      strArea: null,
+      strCountry: "Belgium",
+    };
+
+    expect(toMealCardDto(fallbackMeal).area).toBe("Belgium");
+    expect(toMealDetailDto(fallbackMeal).area).toBe("Belgium");
+    expect(toMealCardDto(summaryWithCountry).area).toBe("Belgium");
+
+    expect(toMealCardDto(preferAreaMeal).area).toBe("Japanese");
+    expect(toMealDetailDto(preferAreaMeal).area).toBe("Japanese");
+
+    expect(toMealCardDto(neitherMeal).area).toBeNull();
+    expect(toMealDetailDto(neitherMeal).area).toBeNull();
+  });
 });

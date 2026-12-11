@@ -1121,7 +1121,7 @@ describe("TheMealDB service layer", () => {
               thumbnail:
                 "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
               category: "Chicken",
-              area: null,
+              area: "Belgium",
             },
             {
               id: "52772",
@@ -1141,9 +1141,9 @@ describe("TheMealDB service layer", () => {
         `${CACHE_KEY_PREFIXES.search}chicken`,
       );
       expect(cachedSearchMeals).toBeDefined();
+      expect(cachedSearchMeals?.[0]).toHaveProperty("strCountry", "Belgium");
       for (const extraKey of [
         "strMealAlternate",
-        "strCountry",
         "strSource",
         "strImageSource",
         "strCreativeCommonsConfirmed",
@@ -1159,7 +1159,7 @@ describe("TheMealDB service layer", () => {
           id: "53466",
           name: "Belgian Waterzooi Chicken",
           category: "Chicken",
-          area: null,
+          area: "Belgium",
           thumbnail:
             "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
           instructions: ["Simmer chicken.", "Serve hot."],
@@ -1308,6 +1308,7 @@ describe("TheMealDB service layer", () => {
                     "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
                   strArea: null,
                   strCountry: "Belgium",
+                  dateModified: "2026-06-26 19:28:54",
                 },
               ],
             },
@@ -1338,7 +1339,7 @@ describe("TheMealDB service layer", () => {
               thumbnail:
                 "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
               category: null,
-              area: null,
+              area: "Belgium",
             },
           ],
           appliedCategories: ["Chicken"],
@@ -1355,8 +1356,243 @@ describe("TheMealDB service layer", () => {
           strMeal: "Belgian Waterzooi Chicken",
           strMealThumb:
             "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
+          strArea: null,
+          strCountry: "Belgium",
         },
       ]);
+      expect(cachedFilterSummaries?.[0]).not.toHaveProperty("dateModified");
+    });
+
+    it("resolves canonical strArea demonyms to strCountry targets on filter-only queries while preserving demonym labels", async () => {
+      const cache = new ServerCache();
+      const fetchFn = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async (input) => {
+        const url = String(input);
+        if (url.endsWith("list.php?a=list")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                { strArea: "French", strCountry: "France" },
+                { strArea: "American", strCountry: "United States" },
+                { strArea: "Channel Islander", strCountry: "Guernsey" },
+                { strArea: "Channel Islander", strCountry: "Jersey" },
+              ],
+            },
+          });
+        }
+        if (url.endsWith("filter.php?a=France")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                makeSummary({
+                  idMeal: "52904",
+                  strMeal: "Beef Bourguignon",
+                  strArea: "France",
+                  strCountry: "France",
+                }),
+              ],
+            },
+          });
+        }
+        if (url.endsWith("filter.php?a=Guernsey")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                makeSummary({
+                  idMeal: "53100",
+                  strMeal: "Guernsey Bean Jar",
+                  strArea: null,
+                  strCountry: "Guernsey",
+                }),
+              ],
+            },
+          });
+        }
+        if (url.endsWith("filter.php?a=Jersey")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                makeSummary({
+                  idMeal: "53100",
+                  strMeal: "Guernsey Bean Jar",
+                  strArea: null,
+                  strCountry: "Guernsey",
+                }),
+                makeSummary({
+                  idMeal: "53101",
+                  strMeal: "Jersey Wonders",
+                  strArea: null,
+                  strCountry: "Jersey",
+                }),
+              ],
+            },
+          });
+        }
+        if (url.endsWith("filter.php?a=United%20States")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                makeSummary({
+                  idMeal: "53085",
+                  strMeal: "15-minute chicken & halloumi burgers",
+                  strArea: "United States",
+                  strCountry: "United States",
+                }),
+              ],
+            },
+          });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+
+      const service = createMealDbService({ cache, fetchFn });
+
+      const first = await service.searchAndFilterMeals({
+        areas: ["french", "channel islander"],
+      });
+
+      expect(first).toEqual({
+        ok: true,
+        data: {
+          meals: [
+            {
+              id: "52904",
+              name: "Beef Bourguignon",
+              thumbnail:
+                "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+              category: null,
+              area: "France",
+            },
+            {
+              id: "53100",
+              name: "Guernsey Bean Jar",
+              thumbnail:
+                "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+              category: null,
+              area: "Guernsey",
+            },
+            {
+              id: "53101",
+              name: "Jersey Wonders",
+              thumbnail:
+                "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+              category: null,
+              area: "Jersey",
+            },
+          ],
+          appliedCategories: [],
+          appliedAreas: ["French", "Channel Islander"],
+        },
+      });
+      expect(fetchFn).toHaveBeenCalledTimes(4);
+      const calledUrls = fetchFn.mock.calls.map(([u]) => String(u));
+      expect(calledUrls.some((u) => u.endsWith("filter.php?a=French"))).toBe(
+        false,
+      );
+      expect(
+        calledUrls.some((u) => u.includes("filter.php?a=Channel%20Islander")),
+      ).toBe(false);
+
+      // Subsequent query passing availableAreas reuses cached country map without extra list.php calls
+      const second = await service.searchAndFilterMeals({
+        areas: ["American"],
+        availableAreas: ["American", "Channel Islander", "French"],
+      });
+      expect(second.ok).toBe(true);
+      if (second.ok) {
+        expect(second.data.appliedAreas).toEqual(["American"]);
+        expect(second.data.meals.map((m) => m.id)).toEqual(["53085"]);
+      }
+      expect(fetchFn).toHaveBeenCalledTimes(5);
+      expect(fetchFn.mock.calls[4]?.[0]).toBe(
+        `${DEFAULT_MEALDB_API_BASE_URL}/filter.php?a=United%20States`,
+      );
+    });
+
+    it("matches search + area filters via mapped strCountry and trims meal names when sorting", async () => {
+      const cache = new ServerCache();
+      const fetchFn = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async (input) => {
+        const url = String(input);
+        if (url.endsWith("list.php?a=list")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                { strArea: "Belgian", strCountry: "Belgium" },
+                { strArea: "Indian", strCountry: "India" },
+                { strArea: "Japanese", strCountry: "Japan" },
+              ],
+            },
+          });
+        }
+        if (url.endsWith("search.php?s=chicken")) {
+          return jsonResponse({
+            body: {
+              meals: [
+                makeRawMeal({
+                  idMeal: "53466",
+                  strMeal: " Belgian Waterzooi Chicken",
+                  strCategory: "Chicken",
+                  strArea: null,
+                  strCountry: "Belgium",
+                }),
+                makeRawMeal({
+                  idMeal: "52795",
+                  strMeal: "Apple & Chicken Handi",
+                  strCategory: "Chicken",
+                  strArea: "India",
+                  strCountry: "India",
+                }),
+                makeRawMeal({
+                  idMeal: "52772",
+                  strMeal: "Teriyaki Chicken Casserole",
+                  strCategory: "Chicken",
+                  strArea: "Japanese",
+                  strCountry: "Japan",
+                }),
+              ],
+            },
+          });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+
+      const service = createMealDbService({ cache, fetchFn });
+
+      const result = await service.searchAndFilterMeals({
+        search: "chicken",
+        areas: ["belgian", "indian"],
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        data: {
+          meals: [
+            {
+              id: "52795",
+              name: "Apple & Chicken Handi",
+              thumbnail:
+                "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+              category: "Chicken",
+              area: "India",
+            },
+            {
+              id: "53466",
+              name: "Belgian Waterzooi Chicken",
+              thumbnail:
+                "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+              category: "Chicken",
+              area: "Belgium",
+            },
+          ],
+          appliedCategories: [],
+          appliedAreas: ["Belgian", "Indian"],
+        },
+      });
     });
   });
 });
