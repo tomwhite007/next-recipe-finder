@@ -7,6 +7,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 | [ADR-001](#adr-001-standardise-on-a-light-only-palette) | Standardise on a light-only palette | Accepted |
 | [ADR-002](#adr-002-unified-get-form-via-html5-form-attribute) | Unified GET form via HTML5 `form` attribute | Accepted |
 | [ADR-003](#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes) | Hybrid test placement (co-located modules and top-level `tests/` for routes) | Accepted |
+| [ADR-004](#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication) | Two-path search and filter composition with scoped deduplication | Accepted |
 
 ---
 
@@ -65,3 +66,26 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - Preserves the starter repository's existing co-located `components/*.test.tsx` convention with zero churn.
   - Eliminates Pages Router route-collision risk without non-standard `.page.tsx` filenames.
   - Keeps route tests (`tests/pages/` and `tests/api/`) easy to scan as a single directory tree while keeping unit/component tests right beside the code they cover.
+
+---
+
+## ADR-004: Two-Path Search and Filter Composition with Scoped Deduplication
+
+- **Status:** Accepted
+- **Context:** TheMealDB exposes asymmetric list endpoints: `filter.php?c=...` and `filter.php?a=...` only accept a single filter value per request and return minimal `MealSummary` records (omitting `strCategory` and `strArea`), whereas `search.php?s=...` returns full `Meal` records containing both fields. Multi-select OR-within-type / AND-across-type filtering (including combined `search` + `category` + `area` queries) must work efficiently without N+1 `lookup.php` calls, while avoiding unnecessary defensive ceremony on single-response endpoints.
+- **Decision:**
+  - **Two-path composition:**
+    - *Search + optional filters:* Call `search.php?s=<query>` once and filter the returned `Meal[]` in memory via `filterMeals` (OR within `categories`, OR within `areas`, AND across both).
+    - *Filter-only (no search):* Fan out in parallel (`Promise.all`) to `filter.php` for each canonicalised category and area, union within each filter type (`unionMealLists`), and intersect across filter types (`intersectMealLists`) via `combineFilteredMealLists`, never issuing N+1 `lookup.php` calls on list pages.
+  - **Scoped meal deduplication:**
+    - Enforce `idMeal` uniqueness inside private `unionMealLists` and `intersectMealLists` helpers inside `lib/domain/filters.ts` (backing `combineFilteredMealLists`) using `Set<string>` and preserving first-seen order. Even though TheMealDB assigns one `strCategory` and one `strArea` per meal (making distinct `filter.php` responses typically disjoint), uniqueness is part of the mathematical contract of set union/intersection and costs $O(n)$ with minimal code.
+    - Keep `unionMealLists` and `intersectMealLists` unexported (leaving `combineFilteredMealLists`, `filterMeals`, and `sortMealsByName` as the module's public exports), do **not** export a standalone `dedupeMealsById` helper, and do **not** run a redundant deduplication pass inside `filterMeals`, trusting `search.php`'s single-query primary-key (`idMeal`) uniqueness.
+    - Retain case-insensitive string deduplication for user-supplied query parameters (`lib/schemas/query.ts`) and comma-separated `strTags` (`parseTags`), where duplicates genuinely occur in practice.
+- **Alternatives Considered:**
+  - *Uniform defensive deduplication everywhere (exporting `dedupeMealsById` and calling it in `filterMeals`):* Expands public API surface and adds defensive ceremony on a path where the upstream primary key already ensures uniqueness.
+  - *Plain array concatenation in `unionMealLists` without `idMeal` deduplication:* Breaks standard set-union semantics and risks duplicate React keys or skewed pagination totals if overlapping lists are ever combined.
+  - *Hydrating `filter.php` summaries via `lookup.php` to unify both paths:* Introduces severe N+1 latency and upstream rate-limit exposure on list pages.
+- **Trade-offs & Consequences:**
+  - Avoids N+1 detail fetches on list pages while properly supporting combined `search` + multi-select `category` + `area` queries.
+  - Keeps `lib/domain/filters.ts` concise with a smaller public API and a clear boundary between mathematical set invariants (`unionMealLists` / `intersectMealLists`) and simple predicate filtering (`filterMeals`).
+  - Assumes TheMealDB's `search.php` continues to return unique `idMeal` entries per query; if an upstream anomaly were ever observed, deduplication can be added at the service boundary in `lib/services/mealdb.ts` without changing the domain contract.
