@@ -8,6 +8,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 | [ADR-002](#adr-002-unified-get-form-via-html5-form-attribute) | Unified GET form via HTML5 `form` attribute | Accepted |
 | [ADR-003](#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes) | Hybrid test placement (co-located modules and top-level `tests/` for routes) | Accepted |
 | [ADR-004](#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication) | Two-path search and filter composition with scoped deduplication | Accepted |
+| [ADR-005](#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis) | Bounded in-memory cache adapter via `lru-cache` (simulating Redis) | Accepted |
 
 ---
 
@@ -89,3 +90,24 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - Avoids N+1 detail fetches on list pages while properly supporting combined `search` + multi-select `category` + `area` queries.
   - Keeps `lib/domain/filters.ts` concise with a smaller public API and a clear boundary between mathematical set invariants (`unionMealLists` / `intersectMealLists`) and simple predicate filtering (`filterMeals`).
   - Assumes TheMealDB's `search.php` continues to return unique `idMeal` entries per query; if an upstream anomaly were ever observed, deduplication can be added at the service boundary in `lib/services/mealdb.ts` without changing the domain contract.
+
+---
+
+## ADR-005: Bounded In-Memory Cache Adapter via `lru-cache` (Simulating Redis)
+
+- **Status:** Accepted
+- **Context:** Under Next.js Pages Router (`getServerSideProps`), upstream `fetch` calls to TheMealDB are not cached by the framework (unlike App Router's built-in Data Cache). Multi-select search, filter, and pagination queries generate high URL cardinality that frequently misses page-level CDN caches while requesting the same underlying upstream endpoints (`list.php?c=list`, `list.php?a=list`, `filter.php?c=...`, `lookup.php?i=...`). In a multi-instance or serverless production deployment, **Redis** (e.g. Upstash Redis, Azure Cache for Redis, or platform equivalents such as Netlify Blobs) is the obvious choice for a shared upstream API data cache. However, requiring a running Redis server or hosted cloud credentials would break frictionless local review (`npm install && npm test && npm run dev`) and offline CI execution.
+- **Decision:** Simulate Redis locally using the zero-dependency `lru-cache` package as a bounded, TTL-aware in-memory backing store behind a thin, application-owned `ServerCache` adapter (`lib/cache/serverCache.ts`), attached to `globalThis` so entries survive Next.js development HMR:
+  - **Thin Redis-shaped adapter:** Expose a small contract (`get`, `set`, `getOrSet`, `invalidate`, `invalidateByPrefix`, `clear`, `getStats`) so `lib/services/mealdb.ts` depends only on `ServerCache` and never imports `lru-cache` directly.
+  - **Delegate low-level mechanics, own domain policy:** Let `lru-cache` handle bounded LRU eviction (`max`) and TTL expiration rather than hand-rolling eviction or background-refresh concurrency primitives; keep caching policy (tiered TTLs per endpoint, key prefixes, explicit invalidation, and never caching upstream errors) in our own code.
+  - **Pair with HTTP/CDN caching:** Set `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` on healthy `getServerSideProps` responses (Blocks 6–7) so edge/CDN caching handles page-level stale-while-revalidate cleanly without custom Node background-promise machinery.
+- **Alternatives Considered:**
+  - *Running Redis directly (local Docker or hosted cloud Redis):* The right production solution for shared multi-instance / serverless caching, but introduces external infrastructure, credential management, and an extra runtime failure mode for reviewers running the repository locally.
+  - *Hand-rolling an in-memory LRU + SWR + singleflight cache:* Avoids adding a dependency, but duplicates battle-tested eviction logic and introduces subtle concurrency and mid-flight invalidation edge cases that are unnecessary when `lru-cache` + CDN `stale-while-revalidate` already satisfy every requirement.
+  - *HTTP `Cache-Control` headers only (no upstream data cache):* Zero server cache code, but leaves distinct search/filter/page combinations repeatedly querying TheMealDB for shared metadata (`categories`/`areas`) and filter lists, and lacks programmatic invalidation and unit-testable caching logic (`REQUIREMENTS.md` 6.2, 8.1).
+- **Trade-offs & Consequences:**
+  - Preserves zero-infrastructure local setup and deterministic Jest fake-timer testing while keeping `lib/cache/serverCache.ts` concise (~70–90 lines) and straightforward to audit.
+  - Bounds server memory against arbitrary user search queries (`max` entry cap) and cleanly supports key, prefix, and full invalidation.
+  - In serverless production environments, in-memory state is warm-instance best-effort only and is not shared across concurrent instances.
+- **Production Migration Path (Swapping `lru-cache` for Redis):**
+  Because the service layer talks exclusively to the `ServerCache` adapter (and `getOrSet` is already `async`), replacing `lru-cache` with Redis (or Netlify Blobs) is isolated to `lib/cache/serverCache.ts`: swap the backing client, serialise/deserialise JSON values with Redis `PX` TTLs, and implement `invalidateByPrefix` via Redis key scanning/tag sets without touching `lib/services/mealdb.ts` or any page route.
