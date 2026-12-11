@@ -16,44 +16,8 @@ function makeBaseMeal(overrides: Partial<Meal> = {}): Meal {
     strYoutube: "https://www.youtube.com/watch?v=4aZr5hZXP_s",
     strIngredient1: "soy sauce",
     strIngredient2: "water",
-    strIngredient3: null,
-    strIngredient4: null,
-    strIngredient5: null,
-    strIngredient6: null,
-    strIngredient7: null,
-    strIngredient8: null,
-    strIngredient9: null,
-    strIngredient10: null,
-    strIngredient11: null,
-    strIngredient12: null,
-    strIngredient13: null,
-    strIngredient14: null,
-    strIngredient15: null,
-    strIngredient16: null,
-    strIngredient17: null,
-    strIngredient18: null,
-    strIngredient19: null,
-    strIngredient20: null,
     strMeasure1: "3/4 cup",
     strMeasure2: "1/2 cup",
-    strMeasure3: null,
-    strMeasure4: null,
-    strMeasure5: null,
-    strMeasure6: null,
-    strMeasure7: null,
-    strMeasure8: null,
-    strMeasure9: null,
-    strMeasure10: null,
-    strMeasure11: null,
-    strMeasure12: null,
-    strMeasure13: null,
-    strMeasure14: null,
-    strMeasure15: null,
-    strMeasure16: null,
-    strMeasure17: null,
-    strMeasure18: null,
-    strMeasure19: null,
-    strMeasure20: null,
     ...overrides,
   };
 }
@@ -281,5 +245,103 @@ describe("toMealDetailDto", () => {
     );
 
     expect(Object.values(dto).every((value) => value !== undefined)).toBe(true);
+  });
+
+  it("normalises recorded live-like payloads with null area, empty YouTube, whitespace measures, and mixed empty slots", () => {
+    const waterzooiLike: Meal = {
+      idMeal: "53466",
+      strMeal: "Belgian Waterzooi Chicken",
+      strCategory: "Chicken",
+      strArea: null,
+      strInstructions: "Simmer chicken.\r\n\r\nServe hot.",
+      strMealThumb:
+        "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
+      strTags: null,
+      strYoutube: "",
+      strIngredient1: "Chicken Legs",
+      strIngredient7: "Potatoes",
+      strIngredient10: "Cream",
+      strIngredient15: "Salt",
+      strIngredient16: "",
+      strIngredient17: "   ",
+      strIngredient18: null,
+      strMeasure1: "1",
+      strMeasure7: "100g ",
+      strMeasure10: "1 1/2 cups ",
+      strMeasure15: "Pinch",
+      strMeasure16: "",
+      strMeasure17: " ",
+      strMeasure18: null,
+    };
+
+    const dto = toMealDetailDto(waterzooiLike);
+
+    expect(dto).toEqual({
+      id: "53466",
+      name: "Belgian Waterzooi Chicken",
+      category: "Chicken",
+      area: null,
+      thumbnail:
+        "https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg",
+      instructions: ["Simmer chicken.", "Serve hot."],
+      ingredients: [
+        { ingredient: "Chicken Legs", measure: "1" },
+        { ingredient: "Potatoes", measure: "100g" },
+        { ingredient: "Cream", measure: "1 1/2 cups" },
+        { ingredient: "Salt", measure: "Pinch" },
+      ],
+      tags: [],
+      youtubeUrl: null,
+    });
+  });
+
+  it("sorts ingredient keys numerically past index 9 rather than lexicographically", () => {
+    const scrambledMeal: Meal = {
+      idMeal: "52772",
+      strMeal: "Numeric Order Meal",
+      strCategory: "Chicken",
+      strArea: "Japanese",
+      strInstructions: "Cook.",
+      strMealThumb:
+        "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+      strTags: null,
+      strYoutube: null,
+      strIngredient1: "First",
+      strIngredient10: "Tenth",
+      strIngredient2: "Second",
+      strIngredient11: "Eleventh",
+      strIngredient9: "Ninth",
+      strMeasure1: "1g",
+      strMeasure10: "10g",
+      strMeasure2: "2g",
+      strMeasure11: "11g",
+      strMeasure9: "9g",
+    };
+
+    expect(toMealDetailDto(scrambledMeal).ingredients).toEqual([
+      { ingredient: "First", measure: "1g" },
+      { ingredient: "Second", measure: "2g" },
+      { ingredient: "Ninth", measure: "9g" },
+      { ingredient: "Tenth", measure: "10g" },
+      { ingredient: "Eleventh", measure: "11g" },
+    ]);
+  });
+
+  it("parses dynamic ingredient slots beyond index 20 in numeric order", () => {
+    const dto = toMealDetailDto(
+      makeBaseMeal({
+        strIngredient21: "Sesame Oil",
+        strMeasure21: "1 tsp",
+        strIngredient22: "Spring Onion",
+        strMeasure22: "2 chopped",
+      }),
+    );
+
+    expect(dto.ingredients).toEqual([
+      { ingredient: "soy sauce", measure: "3/4 cup" },
+      { ingredient: "water", measure: "1/2 cup" },
+      { ingredient: "Sesame Oil", measure: "1 tsp" },
+      { ingredient: "Spring Onion", measure: "2 chopped" },
+    ]);
   });
 });

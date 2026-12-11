@@ -26,75 +26,7 @@ export interface MealDetailDto {
   youtubeUrl: string | null;
 }
 
-type IngredientKey =
-  | "strIngredient1"
-  | "strIngredient2"
-  | "strIngredient3"
-  | "strIngredient4"
-  | "strIngredient5"
-  | "strIngredient6"
-  | "strIngredient7"
-  | "strIngredient8"
-  | "strIngredient9"
-  | "strIngredient10"
-  | "strIngredient11"
-  | "strIngredient12"
-  | "strIngredient13"
-  | "strIngredient14"
-  | "strIngredient15"
-  | "strIngredient16"
-  | "strIngredient17"
-  | "strIngredient18"
-  | "strIngredient19"
-  | "strIngredient20";
-
-type MeasureKey =
-  | "strMeasure1"
-  | "strMeasure2"
-  | "strMeasure3"
-  | "strMeasure4"
-  | "strMeasure5"
-  | "strMeasure6"
-  | "strMeasure7"
-  | "strMeasure8"
-  | "strMeasure9"
-  | "strMeasure10"
-  | "strMeasure11"
-  | "strMeasure12"
-  | "strMeasure13"
-  | "strMeasure14"
-  | "strMeasure15"
-  | "strMeasure16"
-  | "strMeasure17"
-  | "strMeasure18"
-  | "strMeasure19"
-  | "strMeasure20";
-
-const INGREDIENT_MEASURE_KEYS: readonly (readonly [
-  IngredientKey,
-  MeasureKey,
-])[] = [
-  ["strIngredient1", "strMeasure1"],
-  ["strIngredient2", "strMeasure2"],
-  ["strIngredient3", "strMeasure3"],
-  ["strIngredient4", "strMeasure4"],
-  ["strIngredient5", "strMeasure5"],
-  ["strIngredient6", "strMeasure6"],
-  ["strIngredient7", "strMeasure7"],
-  ["strIngredient8", "strMeasure8"],
-  ["strIngredient9", "strMeasure9"],
-  ["strIngredient10", "strMeasure10"],
-  ["strIngredient11", "strMeasure11"],
-  ["strIngredient12", "strMeasure12"],
-  ["strIngredient13", "strMeasure13"],
-  ["strIngredient14", "strMeasure14"],
-  ["strIngredient15", "strMeasure15"],
-  ["strIngredient16", "strMeasure16"],
-  ["strIngredient17", "strMeasure17"],
-  ["strIngredient18", "strMeasure18"],
-  ["strIngredient19", "strMeasure19"],
-  ["strIngredient20", "strMeasure20"],
-];
+const INGREDIENT_KEY_PATTERN = /^strIngredient([1-9]\d*)$/;
 
 const ALLOWED_YOUTUBE_HOSTS = new Set([
   "youtube.com",
@@ -112,10 +44,21 @@ function nullableTrimmed(value: string | null | undefined): string | null {
 }
 
 function parseIngredients(meal: Meal): Ingredient[] {
+  const indices: number[] = [];
+
+  for (const key of Object.keys(meal)) {
+    const match = INGREDIENT_KEY_PATTERN.exec(key);
+    if (match !== null) {
+      indices.push(Number(match[1]));
+    }
+  }
+
+  indices.sort((a, b) => a - b);
+
   const ingredients: Ingredient[] = [];
 
-  for (const [ingredientKey, measureKey] of INGREDIENT_MEASURE_KEYS) {
-    const rawIngredient = meal[ingredientKey];
+  for (const index of indices) {
+    const rawIngredient = meal[`strIngredient${index}`];
     const ingredient =
       typeof rawIngredient === "string" ? rawIngredient.trim() : "";
 
@@ -123,7 +66,7 @@ function parseIngredients(meal: Meal): Ingredient[] {
       continue;
     }
 
-    const rawMeasure = meal[measureKey];
+    const rawMeasure = meal[`strMeasure${index}`];
     const measure = typeof rawMeasure === "string" ? rawMeasure.trim() : "";
 
     ingredients.push({ ingredient, measure });

@@ -107,9 +107,10 @@ export function filterMeals(
   return meals.filter((meal) => {
     const matchesCategory =
       categorySet.size === 0 ||
-      categorySet.has(meal.strCategory.trim().toLowerCase());
+      categorySet.has((meal.strCategory ?? "").trim().toLowerCase());
     const matchesArea =
-      areaSet.size === 0 || areaSet.has(meal.strArea.trim().toLowerCase());
+      areaSet.size === 0 ||
+      areaSet.has((meal.strArea ?? "").trim().toLowerCase());
 
     return matchesCategory && matchesArea;
   });
