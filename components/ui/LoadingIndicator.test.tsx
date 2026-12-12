@@ -7,10 +7,9 @@ describe("LoadingIndicator", () => {
     const { container } = render(<LoadingIndicator isLoading={false} />);
 
     const status = screen.getByRole("status");
-    expect(status).toBeInTheDocument();
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(status).toHaveAttribute("aria-atomic", "true");
-    expect(status).toHaveTextContent("");
+    expect(status).toBeEmptyDOMElement();
     expect(container.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
@@ -18,7 +17,7 @@ describe("LoadingIndicator", () => {
     const { container } = render(<LoadingIndicator isLoading={true} />);
 
     const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("Loading page...");
+    expect(status).toHaveTextContent(/^Loading page\.\.\.$/);
     expect(container.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
   });
 
@@ -28,7 +27,7 @@ describe("LoadingIndicator", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Updating meal results...",
+      /^Updating meal results\.\.\.$/,
     );
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import ActiveFilters from "./ActiveFilters";
 
@@ -24,23 +24,24 @@ describe("ActiveFilters", () => {
     );
 
     const list = screen.getByRole("list", { name: "Active filters" });
-    expect(list).toBeInTheDocument();
 
-    const beefBadge = screen.getByRole("link", { name: "Remove Category: Beef" });
-    expect(beefBadge).toHaveTextContent("Remove Category: Beef");
+    const beefBadge = within(list).getByRole("link", {
+      name: "Remove Category: Beef",
+    });
+    expect(beefBadge).not.toHaveAttribute("aria-label");
     expect(beefBadge).toHaveClass("border", "border-transparent", "min-h-8");
 
-    const italianBadge = screen.getByRole("link", {
+    const italianBadge = within(list).getByRole("link", {
       name: "Remove Area: Italian",
     });
-    expect(italianBadge).toHaveTextContent("Remove Area: Italian");
+    expect(italianBadge).not.toHaveAttribute("aria-label");
     expect(italianBadge).toHaveClass(
       "border",
       "border-transparent",
       "min-h-8",
     );
 
-    const clearAllLink = screen.getByRole("link", { name: "Clear all" });
+    const clearAllLink = within(list).getByRole("link", { name: "Clear all" });
     expect(clearAllLink).toHaveClass("border", "border-transparent", "min-h-8");
     expect(clearAllLink).toHaveAttribute("href", "/");
   });

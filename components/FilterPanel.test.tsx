@@ -19,15 +19,17 @@ jest.mock("@/hooks/useIsLg", () => ({
 const mockedUseRouter = useRouter as jest.Mock;
 const mockedUseIsLg = useIsLg as jest.Mock;
 
+interface FilterFormHarnessProps {
+  categories: readonly string[];
+  areas: readonly string[];
+  initialSearch?: string;
+}
+
 function FilterFormHarness({
   categories,
   areas,
   initialSearch = "",
-}: {
-  categories: readonly string[];
-  areas: readonly string[];
-  initialSearch?: string;
-}) {
+}: FilterFormHarnessProps) {
   const { values, setSearch, toggleCategory, toggleArea, submitSearch } =
     useFilterForm({ initialSearch });
 
@@ -73,10 +75,11 @@ describe("FilterPanel", () => {
     );
 
     const aside = screen.getByRole("complementary", { name: "Filter meals" });
-    expect(aside).toBeInTheDocument();
 
-    const categoryGroup = screen.getByRole("group", { name: "Category" });
-    const areaGroup = screen.getByRole("group", { name: "Cuisine / Area" });
+    const categoryGroup = within(aside).getByRole("group", { name: "Category" });
+    const areaGroup = within(aside).getByRole("group", {
+      name: "Cuisine / Area",
+    });
     expect(categoryGroup).toHaveAttribute("form", RECIPE_SEARCH_FORM_ID);
     expect(areaGroup).toHaveAttribute("form", RECIPE_SEARCH_FORM_ID);
 
@@ -216,15 +219,14 @@ describe("FilterPanel", () => {
     );
 
     const details = container.querySelector("details");
-    expect(details).not.toBeNull();
-    expect(details).not.toHaveAttribute("open");
-    expect(container.querySelector("summary")).toHaveTextContent(
-      "Filters (1 active)",
-    );
-
     if (!details) {
       throw new Error("Expected <details> element");
     }
+
+    expect(details).not.toHaveAttribute("open");
+    expect(container.querySelector("summary")).toHaveTextContent(
+      /^Filters \(1 active\)$/,
+    );
 
     details.open = true;
     fireEvent(details, new Event("toggle"));
@@ -243,7 +245,7 @@ describe("FilterPanel", () => {
 
     expect(details).toHaveAttribute("open");
     expect(container.querySelector("summary")).toHaveTextContent(
-      "Filters (2 active)",
+      /^Filters \(2 active\)$/,
     );
   });
 
