@@ -2,82 +2,77 @@ import Link from "next/link";
 import { buildFilterUrl, removeFromArray } from "@/lib/utils";
 
 /**
- * Props for the ActiveFilters component
+ * Props for the {@link ActiveFilters} component.
  */
-interface ActiveFiltersProps {
-  /** Array of currently selected category filter names */
-  selectedCategories: string[];
-  /** Array of currently selected area/cuisine filter names */
-  selectedAreas: string[];
+export interface ActiveFiltersProps {
+  /** Array of currently selected category filter names. */
+  selectedCategories: readonly string[];
+  /** Array of currently selected area/cuisine filter names. */
+  selectedAreas: readonly string[];
+  /** Active search query preserved when removing individual or all filters. */
+  searchQuery?: string;
 }
+
 /**
- * ActiveFilters Component
- *
- * Displays currently active filters as dismissible badges.
- * Each badge shows the filter type (Category/Area) and value,
- * and clicking a badge removes that filter by navigating to a new URL.
- * Returns null if no filters are active.
- *
- * Features:
- * - Color-coded badges (blue for categories, green for areas)
- * - Click to remove individual filters
- * - Automatically updates URL to reflect filter changes
- * - Accessible with proper ARIA labels
- *
- * @example
- * ```tsx
- * <ActiveFilters
- *   selectedCategories={["Beef", "Dessert"]}
- *   selectedAreas={["Italian", "Chinese"]}
- * />
- * ```
+ * Displays active category and area filters as dismissible badge links alongside
+ * a trailing `"Clear all"` link, preserving `searchQuery` and omitting pagination
+ * so removing filters resets to page 1. Returns `null` when no filters are active.
  */
 export default function ActiveFilters({
   selectedCategories,
   selectedAreas,
+  searchQuery = "",
 }: ActiveFiltersProps) {
   if (selectedCategories.length === 0 && selectedAreas.length === 0) {
     return null;
   }
 
+  const clearAllUrl = buildFilterUrl({ searchQuery });
+
   return (
-    <FilterBadgeGroup>
+    <ul
+      aria-label="Active filters"
+      className="mb-4 flex flex-wrap items-center gap-2"
+    >
       {selectedCategories.map((category) => (
-        <FilterBadge
-          key={`category-${category}`}
-          variant="blue"
-          label="Category"
-          value={category}
-          removeUrl={buildFilterUrl({
-            categories: removeFromArray(selectedCategories, category),
-            areas: selectedAreas,
-          })}
-        />
+        <li key={`category-${category}`}>
+          <FilterBadge
+            variant="blue"
+            label="Category"
+            value={category}
+            removeUrl={buildFilterUrl({
+              categories: removeFromArray(selectedCategories, category),
+              areas: selectedAreas,
+              searchQuery,
+            })}
+          />
+        </li>
       ))}
       {selectedAreas.map((area) => (
-        <FilterBadge
-          key={`area-${area}`}
-          variant="green"
-          label="Area"
-          value={area}
-          removeUrl={buildFilterUrl({
-            categories: selectedCategories,
-            areas: removeFromArray(selectedAreas, area),
-          })}
-        />
+        <li key={`area-${area}`}>
+          <FilterBadge
+            variant="green"
+            label="Area"
+            value={area}
+            removeUrl={buildFilterUrl({
+              categories: selectedCategories,
+              areas: removeFromArray(selectedAreas, area),
+              searchQuery,
+            })}
+          />
+        </li>
       ))}
-    </FilterBadgeGroup>
+      <li>
+        <Link
+          href={clearAllUrl}
+          scroll={false}
+          className="inline-flex items-center min-h-8 px-2.5 py-1 rounded-md text-sm font-medium text-blue-700 hover:text-blue-900 underline border border-transparent transition-colors"
+        >
+          Clear all
+        </Link>
+      </li>
+    </ul>
   );
-}
-
-// Active filter sub-components
-
-interface FilterBadgeGroupProps {
-  children: React.ReactNode;
-}
-
-function FilterBadgeGroup({ children }: FilterBadgeGroupProps) {
-  return <div className="mb-4 flex flex-wrap gap-2">{children}</div>;
 }
 
 interface FilterBadgeProps {
@@ -87,24 +82,19 @@ interface FilterBadgeProps {
   removeUrl: string;
 }
 
-function FilterBadge({ variant, label, value, removeUrl }: FilterBadgeProps) {
-  const variants = {
-    blue: {
-      badge: "bg-blue-100 text-blue-800",
-      hover: "hover:bg-blue-200",
-    },
-    green: {
-      badge: "bg-green-100 text-green-800",
-      hover: "hover:bg-green-200",
-    },
-  };
+const BADGE_VARIANT_CLASSES: Record<FilterBadgeProps["variant"], string> = {
+  blue: "bg-blue-100 text-blue-900 hover:bg-blue-200",
+  green: "bg-green-100 text-green-900 hover:bg-green-200",
+};
 
+function FilterBadge({ variant, label, value, removeUrl }: FilterBadgeProps) {
   return (
     <Link
       href={removeUrl}
-      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm transition-colors ${variants[variant].badge} ${variants[variant].hover}`}
-      aria-label={`Remove ${value} filter`}
+      scroll={false}
+      className={`inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-full text-sm font-medium border border-transparent transition-colors ${BADGE_VARIANT_CLASSES[variant]}`}
     >
+      <span className="sr-only">Remove </span>
       <span>
         {label}: {value}
       </span>

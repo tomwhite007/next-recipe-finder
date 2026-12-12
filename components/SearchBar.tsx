@@ -1,99 +1,79 @@
-import { useState } from "react";
+import { useId, type FormEvent } from "react";
+import { MAX_SEARCH_LENGTH } from "@/lib/schemas/query";
+
+/** Shared HTML form identifier associating external filter controls (ADR-002). */
+export const RECIPE_SEARCH_FORM_ID = "recipe-search-form";
 
 /**
- * Props for the SearchBar component
+ * Props for the {@link SearchBar} component.
  */
-interface SearchBarProps {
-  /** Default value to pre-populate the search input */
-  defaultValue?: string;
-  /** Placeholder text for the search input */
+export interface SearchBarProps {
+  /** Controlled search query value. */
+  value: string;
+  /** Called whenever the user edits the search input. */
+  onChange: (nextValue: string) => void;
+  /** Called on JavaScript-enhanced form submission. */
+  onSubmit: () => void;
+  /** Placeholder text displayed inside the search input. */
   placeholder?: string;
+  /** HTML form `id` targeted by external controls via `form={formId}`. */
+  formId?: string;
 }
 
 /**
- * SearchBar Component
- *
- * A search input form that submits via GET request to the homepage.
- * Supports progressive enhancement - works without JavaScript.
- *
- * Features:
- * - GET form submission to preserve URL structure
- * - Accessible with proper ARIA labels
- * - Default placeholder text provided
- *
- * @example
- * ```tsx
- * <SearchBar
- *   defaultValue="pasta"
- *   placeholder="Search for meals..."
- * />
- * ```
+ * Controlled meal search form wrapped in a native `<search>` landmark.
+ * Submits via standard `GET /` without JavaScript (collecting external
+ * `FilterPanel` controls via `form={formId}` per ADR-002) and delegates
+ * JavaScript-enhanced submissions to the shared form view-model via `onSubmit`.
  */
 export default function SearchBar({
-  placeholder = "Search for meals...",
-  defaultValue = "",
-}: SearchBarProps) {
-  const [searchValue, setSearchValue] = useState(defaultValue);
-
-  return (
-    <form method="GET" action="/" className="w-full">
-      <div className="flex gap-2">
-        <div className="flex-1">
-          <SearchInput
-            name="search"
-            value={searchValue}
-            onChange={setSearchValue}
-            placeholder={placeholder}
-            aria-label="Search for meals"
-          />
-        </div>
-        <SearchButton>Search</SearchButton>
-      </div>
-    </form>
-  );
-}
-
-// Search sub-components
-
-interface SearchInputProps {
-  name: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  "aria-label"?: string;
-}
-
-function SearchInput({
-  name,
   value,
   onChange,
-  placeholder,
-  ...props
-}: SearchInputProps) {
-  return (
-    <input
-      type="text"
-      name={name}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-      {...props}
-    />
-  );
-}
+  onSubmit,
+  placeholder = "Search for meals...",
+  formId = RECIPE_SEARCH_FORM_ID,
+}: SearchBarProps) {
+  const inputId = useId();
 
-interface SearchButtonProps {
-  children: React.ReactNode;
-}
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSubmit();
+  };
 
-function SearchButton({ children }: SearchButtonProps) {
   return (
-    <button
-      type="submit"
-      className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors"
-    >
-      {children}
-    </button>
+    <search aria-label="Search meals">
+      <form
+        id={formId}
+        method="GET"
+        action="/"
+        onSubmit={handleSubmit}
+        className="w-full"
+      >
+        <div className="flex flex-wrap sm:flex-nowrap gap-2">
+          <div className="min-w-0 flex-1">
+            <label htmlFor={inputId} className="sr-only">
+              Search for meals
+            </label>
+            <input
+              id={inputId}
+              type="search"
+              name="search"
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              placeholder={placeholder}
+              maxLength={MAX_SEARCH_LENGTH}
+              enterKeyHint="search"
+              className="w-full min-h-11 px-4 py-2 text-base text-gray-900 bg-white border border-gray-500 rounded-lg placeholder:text-gray-500"
+            />
+          </div>
+          <button
+            type="submit"
+            className="min-h-11 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg border border-transparent transition-colors cursor-pointer"
+          >
+            Search
+          </button>
+        </div>
+      </form>
+    </search>
   );
 }
