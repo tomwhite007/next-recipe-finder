@@ -10,6 +10,8 @@ import {
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.MOCK_MEALDB_PORT ?? 4010);
 const BASE_PATH = "/api/json/v1/1/";
+const seenTransientQueries = new Set();
+const seenTransientIds = new Set();
 
 function sendJson(res, statusCode, payload, extraHeaders = {}) {
   res.writeHead(statusCode, {
@@ -96,6 +98,24 @@ function handleRequest(req, res) {
       return;
     }
 
+    if (query.startsWith("transient-error-")) {
+      if (!seenTransientQueries.has(query)) {
+        seenTransientQueries.add(query);
+        sendJson(res, 500, { error: "Simulated transient upstream failure" });
+        return;
+      }
+
+      sendJson(res, 200, { meals: [MEALS[0]] });
+      return;
+    }
+
+    if (query.startsWith("slow-search-")) {
+      setTimeout(() => {
+        sendJson(res, 200, { meals: [MEALS[0]] });
+      }, 650);
+      return;
+    }
+
     const needle = query.toLowerCase();
     const matches = MEALS.filter((meal) =>
       meal.strMeal.trim().toLowerCase().includes(needle),
@@ -109,6 +129,19 @@ function handleRequest(req, res) {
     const id = (requestUrl.searchParams.get("i") ?? "").trim();
     if (id === "9999999") {
       sendJson(res, 500, { error: "Simulated upstream failure" });
+      return;
+    }
+
+    if (id.startsWith("9999") && /^\d+$/.test(id)) {
+      if (!seenTransientIds.has(id)) {
+        seenTransientIds.add(id);
+        sendJson(res, 500, { error: "Simulated transient detail failure" });
+        return;
+      }
+
+      const fallbackMeal =
+        MEALS.find((meal) => meal.idMeal === "52772") ?? MEALS[0];
+      sendJson(res, 200, { meals: [fallbackMeal] });
       return;
     }
 

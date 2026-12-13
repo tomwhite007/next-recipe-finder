@@ -148,4 +148,11 @@ describe("useRouteLoading", () => {
       jest.advanceTimersByTime(ROUTE_LOADING_DELAY_MS);
     });
   });
+
+  it("stays false safely when router events are unavailable", () => {
+    mockedUseRouter.mockReturnValue({});
+
+    const { result } = renderHook(() => useRouteLoading());
+    expect(result.current).toBe(false);
+  });
 });

@@ -140,4 +140,23 @@ describe("MealDetailPage", () => {
     ).toHaveAttribute("href", "/?search=chicken");
     expect(screen.queryByText(/Error:|TypeError|at /)).not.toBeInTheDocument();
   });
+
+  it("renders the found state cleanly when category and area are both null", () => {
+    render(
+      <MealDetailPage
+        status="found"
+        meal={makeMeal({ category: null, area: null })}
+        returnPath="/"
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Teriyaki Chicken Casserole",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Category:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cuisine:/)).not.toBeInTheDocument();
+  });
 });

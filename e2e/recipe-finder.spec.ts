@@ -1,12 +1,19 @@
 import { expect, test } from "@playwright/test";
 import {
   AXE_AUDIT_ROUTES,
+  createSlowSearchQuery,
+  createTransientMealId,
+  createTransientSearchQuery,
   expectAccessiblePage,
   expectNoHorizontalOverflow,
+  getActiveFilters,
   getAreaGroup,
   getCategoryGroup,
   getFilterAside,
+  getMealCardsList,
+  getPagination,
   getResultsRegion,
+  getSearchbox,
   stubNextImages,
 } from "./helpers";
 
@@ -39,9 +46,7 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
   }) => {
     await page.goto("/");
 
-    await page
-      .getByRole("searchbox", { name: "Search for meals" })
-      .fill("Chicken");
+    await getSearchbox(page).fill("Chicken");
     await page.getByRole("button", { name: "Search" }).click();
 
     await expect(page).toHaveURL("/?search=Chicken");
@@ -79,7 +84,7 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
     ).toBeVisible();
     await expect(resultsRegion.getByRole("status")).toHaveText("Found 2 meals");
 
-    const mealCards = resultsRegion.locator("ul").nth(1).getByRole("listitem");
+    const mealCards = getMealCardsList(page).getByRole("listitem");
     await expect(mealCards).toHaveCount(2);
     await expect(
       resultsRegion.getByRole("link", { name: /Antiguan Pepperpot Chicken/ }),
@@ -88,7 +93,7 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
       resultsRegion.getByRole("link", { name: /Belgian Waterzooi Chicken/ }),
     ).toBeVisible();
 
-    const activeFilters = page.getByRole("list", { name: "Active filters" });
+    const activeFilters = getActiveFilters(page);
     await expect(
       activeFilters.getByRole("link", { name: "Remove Category: Chicken" }),
     ).toBeVisible();
@@ -132,7 +137,7 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
     await page.goto("/?category=Vegetarian");
 
     const resultsRegion = getResultsRegion(page);
-    const headings = resultsRegion.locator("ul").nth(1).getByRole("heading", {
+    const headings = getMealCardsList(page).getByRole("heading", {
       level: 3,
     });
     await expect(headings).toHaveText([
@@ -166,10 +171,10 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
       }),
     ).toBeVisible();
 
-    const cards = resultsRegion.locator("ul").nth(1).getByRole("listitem");
+    const cards = getMealCardsList(page).getByRole("listitem");
     await expect(cards).toHaveCount(12);
 
-    const pagination = page.getByRole("navigation", { name: "Pagination" });
+    const pagination = getPagination(page);
     await expect(pagination.getByText("Page 1 of 2")).toBeVisible();
     await expect(
       pagination.getByRole("link", { name: "Previous page" }),
@@ -186,8 +191,22 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
     await expect(cards).toHaveCount(3);
     await expect(pagination.getByText("Page 2 of 2")).toBeVisible();
     await expect(
+      pagination.getByRole("link", { name: "Page 2" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
       pagination.getByRole("link", { name: "Next page" }),
     ).toHaveAttribute("aria-disabled", "true");
+
+    await pagination.getByRole("link", { name: "Previous page" }).click();
+    await expect(page).toHaveURL("/?category=Chicken");
+    await expect(
+      pagination.getByRole("link", { name: "Page 1" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(cards).toHaveCount(12);
+
+    await pagination.getByRole("link", { name: "Page 2" }).click();
+    await expect(page).toHaveURL("/?category=Chicken&page=2");
+    await expect(cards).toHaveCount(3);
 
     await page.goto("/?category=Chicken&page=99");
     await expect(
@@ -321,6 +340,191 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Unable to load recipe" }),
     ).toBeVisible();
+  });
+
+  test("renders custom 404 page, enforces /api/health contract, and rejects unsafe ?from open redirects", async ({
+    page,
+    request,
+  }) => {
+    const custom404Response = await page.goto("/does-not-exist");
+    expect(custom404Response?.status()).toBe(404);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page Not Found" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page).toHaveURL("/");
+
+    const healthGet = await request.get("/api/health");
+    expect(healthGet.status()).toBe(200);
+    expect(healthGet.headers()["cache-control"]).toContain("no-store");
+    const healthPayload = (await healthGet.json()) as {
+      status: string;
+      timestamp: string;
+    };
+    expect(healthPayload.status).toBe("ok");
+    expect(Number.isNaN(Date.parse(healthPayload.timestamp))).toBe(false);
+
+    const healthPost = await request.post("/api/health");
+    expect(healthPost.status()).toBe(405);
+    expect(healthPost.headers().allow).toBe("GET");
+    expect(await healthPost.json()).toEqual({ error: "Method Not Allowed" });
+
+    for (const unsafeFrom of ["//evil.example", "https://evil.example"]) {
+      await page.goto(
+        `/meals/52772?from=${encodeURIComponent(unsafeFrom)}`,
+      );
+      await expect(
+        page.getByRole("link", { name: /^Back to search$/ }),
+      ).toHaveAttribute("href", "/");
+    }
+  });
+
+  test("recovers from transient homepage and detail upstream errors via Try again and resets via Clear search and filters", async ({
+    page,
+  }, testInfo) => {
+    await page.goto(`/?search=${createTransientSearchQuery(testInfo)}`);
+
+    const resultsRegion = getResultsRegion(page);
+    const homeAlert = resultsRegion.getByRole("alert");
+    await expect(
+      homeAlert.getByRole("heading", {
+        level: 2,
+        name: "Unable to load recipes",
+      }),
+    ).toBeVisible();
+
+    await homeAlert.getByRole("link", { name: "Try again" }).click();
+    await expect(
+      resultsRegion.getByRole("heading", { level: 2, name: "Found 1 meal" }),
+    ).toBeVisible();
+    await expect(
+      resultsRegion.getByRole("link", { name: /Antiguan Pepperpot Chicken/ }),
+    ).toBeVisible();
+
+    await page.goto("/?search=trigger-upstream-error");
+    await resultsRegion
+      .getByRole("link", { name: "Clear search and filters" })
+      .click();
+    await expect(page).toHaveURL("/");
+
+    const transientId = createTransientMealId(testInfo);
+    const detailErrorResponse = await page.goto(
+      `/meals/${transientId}?from=${encodeURIComponent("/?category=Chicken")}`,
+    );
+    expect(detailErrorResponse?.status()).toBe(503);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Unable to load recipe" }),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Try again" }).click();
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Teriyaki Chicken Casserole",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Back to search results/ }),
+    ).toHaveAttribute("href", "/?category=Chicken");
+  });
+
+  test("supports keyboard navigation with skip link, preserves draft search and scroll position, and exposes SSR cache headers and delayed loading state", async ({
+    page,
+  }, testInfo) => {
+    await page.goto("/");
+
+    // Skip-to-main-content link moves keyboard focus to #main-content.
+    await page.keyboard.press("Tab");
+    const skipLink = page.getByRole("link", { name: "Skip to main content" });
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#main-content")).toBeFocused();
+
+    // Enter submits search input and Space toggles filter checkboxes.
+    const searchbox = getSearchbox(page);
+    await searchbox.focus();
+    await searchbox.fill("Chicken");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/?search=Chicken");
+
+    const chickenCheckbox = getCategoryGroup(page).getByRole("checkbox", {
+      name: "Chicken",
+    });
+    await chickenCheckbox.focus();
+    await page.keyboard.press("Space");
+    await expect(page).toHaveURL("/?search=Chicken&category=Chicken");
+
+    // Scroll preservation on filter toggle (router.push(..., { scroll: false })).
+    await page.goto("/?category=Chicken");
+    await page.evaluate(() => window.scrollTo(0, 220));
+    await getCategoryGroup(page).getByRole("checkbox", { name: "Beef" }).check();
+    await expect(page).toHaveURL(/category=Beef/);
+    const scrollAfterToggle = await page.evaluate(() => window.scrollY);
+    expect(scrollAfterToggle).toBeGreaterThan(150);
+
+    // Draft search text typed without submitting is preserved when toggling a filter.
+    await page.goto("/");
+    await getSearchbox(page).fill("Waterzooi");
+    await getAreaGroup(page).getByRole("checkbox", { name: "Belgian" }).check();
+    await expect(page).toHaveURL("/?search=Waterzooi&area=Belgian");
+    const resultsRegion = getResultsRegion(page);
+    await expect(
+      resultsRegion.getByRole("heading", { level: 2, name: "Found 1 meal" }),
+    ).toBeVisible();
+
+    // SSR Cache-Control headers across healthy and failure responses.
+    const homeHeaders = (await page.goto("/"))?.headers() ?? {};
+    expect(homeHeaders["cache-control"]).toBe(
+      "public, s-maxage=3600, stale-while-revalidate=86400",
+    );
+    expect(homeHeaders["netlify-cdn-cache-control"]).toBe(
+      "public, durable, s-maxage=3600, stale-while-revalidate=86400",
+    );
+
+    const activeHeaders =
+      (await page.goto("/?category=Chicken"))?.headers() ?? {};
+    expect(activeHeaders["cache-control"]).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(activeHeaders["netlify-cdn-cache-control"]).toBe(
+      "public, durable, s-maxage=60, stale-while-revalidate=300",
+    );
+
+    const detailHeaders = (await page.goto("/meals/52772"))?.headers() ?? {};
+    expect(detailHeaders["cache-control"]).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(detailHeaders["netlify-cdn-cache-control"]).toBe(
+      "public, durable, s-maxage=60, stale-while-revalidate=300",
+    );
+
+    for (const uncachedPath of [
+      "/meals/5309988",
+      "/meals/9999999",
+      "/?search=trigger-upstream-error",
+    ]) {
+      const headers = (await page.goto(uncachedPath))?.headers() ?? {};
+      expect(headers["cache-control"]).toBe("no-store");
+      expect(headers["netlify-cdn-cache-control"]).toBeUndefined();
+    }
+
+    // Delayed route-loading indicator (> 150ms) sets aria-busy and Loading page... status.
+    await page.goto("/");
+    const slowQuery = createSlowSearchQuery(testInfo);
+    await getSearchbox(page).fill(slowQuery);
+    await page.getByRole("button", { name: "Search" }).click();
+
+    await expect(page.locator('main[aria-busy="true"]')).toBeVisible();
+    await expect(
+      resultsRegion,
+    ).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByText("Loading page...")).toBeAttached();
+
+    await expect(
+      resultsRegion.getByRole("heading", { level: 2, name: "Found 1 meal" }),
+    ).toBeVisible();
+    await expect(page.locator('main[aria-busy="true"]')).toHaveCount(0);
+    await expect(resultsRegion).not.toHaveAttribute("aria-busy", "true");
   });
 });
 

@@ -91,4 +91,13 @@ describe("ErrorBanner", () => {
       screen.getByRole("link", { name: "Back to search results" }),
     ).toHaveAttribute("href", "/?search=chicken");
   });
+
+  it("defaults retryHref to / when omitted", () => {
+    render(<ErrorBanner message="Temporary error." />);
+
+    expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
 });

@@ -134,7 +134,8 @@ const mealSchema = z
     for (const [key, value] of Object.entries(raw)) {
       const ingredientMatch = INGREDIENT_FIELD_PATTERN.exec(key);
       const measureMatch = MEASURE_FIELD_PATTERN.exec(key);
-      if (ingredientMatch === null && measureMatch === null) {
+      const fieldMatch = ingredientMatch ?? measureMatch;
+      if (fieldMatch === null) {
         continue;
       }
 
@@ -152,11 +153,9 @@ const mealSchema = z
         continue;
       }
 
-      if (ingredientMatch !== null) {
-        meal[`strIngredient${Number(ingredientMatch[1])}`] = value ?? null;
-      } else if (measureMatch !== null) {
-        meal[`strMeasure${Number(measureMatch[1])}`] = value ?? null;
-      }
+      const fieldPrefix =
+        ingredientMatch !== null ? "strIngredient" : "strMeasure";
+      meal[`${fieldPrefix}${Number(fieldMatch[1])}`] = value ?? null;
     }
 
     if (hasInvalidDynamicField) {
@@ -888,23 +887,21 @@ export function createMealDbService(
       Promise.all(areaTargets.map((areaTarget) => fetchAreaMeals(areaTarget))),
     ]);
 
+    const categoryLists: MealSummary[][] = [];
     for (const result of categoryResults) {
       if (!result.ok) {
         return result;
       }
+      categoryLists.push(result.data);
     }
+
+    const areaLists: MealSummary[][] = [];
     for (const result of areaResults) {
       if (!result.ok) {
         return result;
       }
+      areaLists.push(result.data);
     }
-
-    const categoryLists = categoryResults.map((result) =>
-      result.ok ? result.data : [],
-    );
-    const areaLists = areaResults.map((result) =>
-      result.ok ? result.data : [],
-    );
 
     const combined = combineFilteredMealLists({ categoryLists, areaLists });
 

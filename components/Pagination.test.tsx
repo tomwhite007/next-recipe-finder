@@ -101,5 +101,13 @@ describe("Pagination", () => {
     expect(screen.getByRole("link", { name: "Page 1" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Page 12" })).toBeInTheDocument();
     expect(screen.getAllByText("…")).toHaveLength(2);
+
+    rerender(<Pagination currentPage={1} totalPages={10} />);
+    expect(screen.getAllByText("…")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Page 10" })).toBeInTheDocument();
+
+    rerender(<Pagination currentPage={10} totalPages={10} />);
+    expect(screen.getAllByText("…")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Page 1" })).toBeInTheDocument();
   });
 });

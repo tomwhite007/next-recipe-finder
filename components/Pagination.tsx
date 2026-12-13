@@ -158,7 +158,7 @@ export default function Pagination({
 
 interface PaginationLinkProps {
   href: string;
-  isActive?: boolean;
+  isActive: boolean;
   children: React.ReactNode;
   "aria-label"?: string;
   "aria-current"?: "page";
@@ -166,7 +166,7 @@ interface PaginationLinkProps {
 
 function PaginationLink({
   href,
-  isActive = false,
+  isActive,
   children,
   ...props
 }: PaginationLinkProps) {

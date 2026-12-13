@@ -123,9 +123,6 @@ function parseInstructions(
     const cleaned = trimmed
       .replace(/^(?:step\s*)?\d+\s*[.):-]\s+/i, "")
       .trim();
-    if (cleaned.length === 0) {
-      continue;
-    }
 
     steps.push(cleaned);
   }

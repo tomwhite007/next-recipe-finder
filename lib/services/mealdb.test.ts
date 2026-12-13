@@ -4,6 +4,7 @@ import { ServerCache } from "@/lib/cache/serverCache";
 import type { Meal, MealSummary } from "@/types/meal";
 import {
   CACHE_KEY_PREFIXES,
+  DEFAULT_FETCH_TIMEOUT_MS,
   DEFAULT_MEALDB_API_BASE_URL,
   METADATA_TTL_MS,
   QUERY_TTL_MS,
@@ -1593,6 +1594,371 @@ describe("TheMealDB service layer", () => {
           appliedAreas: ["Belgian", "Indian"],
         },
       });
+    });
+  });
+
+  describe("edge-case payload validation, default options, and error propagation", () => {
+    it("uses default options (DEFAULT_FETCH_TIMEOUT_MS and singleton ServerCache) when omitted", async () => {
+      expect(DEFAULT_FETCH_TIMEOUT_MS).toBe(8_000);
+
+      const originalFetch = globalThis.fetch;
+      const fetchMock = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async () =>
+        jsonResponse({ body: { meals: [{ strCategory: "Seafood" }] } }),
+      );
+      globalThis.fetch = fetchMock;
+
+      try {
+        const service = createMealDbService();
+        const first = await service.getCategories();
+        const second = await service.getCategories();
+
+        expect(first).toEqual({ ok: true, data: ["Seafood"] });
+        expect(second).toEqual({ ok: true, data: ["Seafood"] });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it("ignores null or missing strCategory entries and rejects invalid category list payloads", async () => {
+      const fetchWithNulls = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async () =>
+        jsonResponse({
+          body: {
+            meals: [{ strCategory: null }, {}, { strCategory: "Beef" }],
+          },
+        }),
+      );
+
+      const serviceWithNulls = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: fetchWithNulls,
+      });
+      expect(await serviceWithNulls.getCategories()).toEqual({
+        ok: true,
+        data: ["Beef"],
+      });
+
+      const fetchInvalidItem = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async () =>
+        jsonResponse({ body: { meals: [{ strCategory: 123 }] } }),
+      );
+      const serviceInvalidItem = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: fetchInvalidItem,
+      });
+      expect(await serviceInvalidItem.getCategories()).toEqual({
+        ok: false,
+        error: {
+          code: "INVALID_RESPONSE",
+          message: "TheMealDB strCategory list contains invalid items.",
+        },
+      });
+    });
+
+    it("handles null, malformed, blank, and duplicate area metadata payloads and propagates getAreas errors", async () => {
+      const nullCache = new ServerCache();
+      const nullAreasFetch = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async () => jsonResponse({ body: { meals: null } }));
+      const nullService = createMealDbService({
+        cache: nullCache,
+        fetchFn: nullAreasFetch,
+      });
+
+      expect(await nullService.getAreas()).toEqual({ ok: true, data: [] });
+      expect(nullCache.getStats().size).toBe(0);
+
+      for (const badBody of [
+        { meals: "not-an-array" },
+        { meals: [{ strArea: 123 }] },
+      ]) {
+        const badService = createMealDbService({
+          cache: new ServerCache(),
+          fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+            async () => jsonResponse({ body: badBody }),
+          ),
+        });
+        const badResult = await badService.getAreas();
+        expect(badResult.ok).toBe(false);
+        if (!badResult.ok) {
+          expect(badResult.error.code).toBe("INVALID_RESPONSE");
+        }
+      }
+
+      const mixedAreasService = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async (input) => {
+            const url = String(input);
+            if (url.endsWith("list.php?a=list")) {
+              return jsonResponse({
+                body: {
+                  meals: [
+                    { strArea: null, strCountry: "Ignored" },
+                    { strArea: "   ", strCountry: "Ignored" },
+                    { strArea: "Belgian", strCountry: "  " },
+                    { strArea: "Belgian", strCountry: "Belgium" },
+                    { strArea: "Belgian", strCountry: "belgium" },
+                  ],
+                },
+              });
+            }
+            if (url.endsWith("filter.php?a=Belgium")) {
+              return jsonResponse({
+                body: {
+                  meals: [
+                    makeSummary({
+                      idMeal: "53466",
+                      strMeal: "Belgian Waterzooi",
+                    }),
+                  ],
+                },
+              });
+            }
+            throw new Error(`Unexpected URL: ${url}`);
+          },
+        ),
+      });
+
+      const areaResult = await mixedAreasService.searchAndFilterMeals({
+        areas: ["Belgian"],
+      });
+      expect(areaResult.ok).toBe(true);
+      if (areaResult.ok) {
+        expect(areaResult.data.meals.map((meal) => meal.id)).toEqual(["53466"]);
+      }
+
+      const failingAreasService = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async () => jsonResponse({ status: 503, body: { error: "down" } }),
+        ),
+      });
+      expect(await failingAreasService.getAreas()).toEqual({
+        ok: false,
+        error: {
+          code: "UPSTREAM_ERROR",
+          message: "TheMealDB returned HTTP 503.",
+          status: 503,
+        },
+      });
+    });
+
+    it("handles null and malformed filter summary and search payloads", async () => {
+      const cache = new ServerCache();
+      const emptyFilterService = createMealDbService({
+        cache,
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async () => jsonResponse({ body: { meals: null } }),
+        ),
+      });
+
+      expect(
+        await emptyFilterService.searchAndFilterMeals({
+          categories: ["Beef"],
+          availableCategories: ["Beef"],
+        }),
+      ).toEqual({
+        ok: true,
+        data: {
+          meals: [],
+          appliedCategories: ["Beef"],
+          appliedAreas: [],
+        },
+      });
+      expect(cache.getStats().size).toBe(0);
+
+      for (const badBody of [
+        { meals: "not-an-array" },
+        { meals: [{ idMeal: "", strMeal: "Broken" }] },
+      ]) {
+        const badFilterService = createMealDbService({
+          cache: new ServerCache(),
+          fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+            async () => jsonResponse({ body: badBody }),
+          ),
+        });
+        const res = await badFilterService.searchAndFilterMeals({
+          categories: ["Beef"],
+          availableCategories: ["Beef"],
+        });
+        expect(res.ok).toBe(false);
+        if (!res.ok) {
+          expect(res.error.code).toBe("INVALID_RESPONSE");
+        }
+      }
+
+      for (const badSearchBody of [
+        { meals: "not-an-array" },
+        { meals: [{ idMeal: "52772", strMeal: 123 }] },
+      ]) {
+        const badSearchService = createMealDbService({
+          cache: new ServerCache(),
+          fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+            async () => jsonResponse({ body: badSearchBody }),
+          ),
+        });
+        const res = await badSearchService.searchAndFilterMeals({
+          search: "chicken",
+        });
+        expect(res.ok).toBe(false);
+        if (!res.ok) {
+          expect(res.error.code).toBe("INVALID_RESPONSE");
+        }
+      }
+    });
+
+    it("maps response.json() timeouts and upstream search/area/lookup failures cleanly", async () => {
+      const bodyTimeoutService = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async () =>
+            ({
+              ok: true,
+              status: 200,
+              json: async () => {
+                throw createAbortDomException("TimeoutError");
+              },
+            }) as unknown as Response,
+        ),
+      });
+      expect(await bodyTimeoutService.getCategories()).toEqual({
+        ok: false,
+        error: {
+          code: "TIMEOUT",
+          message: "TheMealDB response body timed out.",
+        },
+      });
+
+      const failingAreaMetaService = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async () => jsonResponse({ status: 502, body: {} }),
+        ),
+      });
+      expect(
+        await failingAreaMetaService.searchAndFilterMeals({
+          areas: ["Italian"],
+        }),
+      ).toEqual({
+        ok: false,
+        error: {
+          code: "UPSTREAM_ERROR",
+          message: "TheMealDB returned HTTP 502.",
+          status: 502,
+        },
+      });
+
+      const failingSearchService = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async () => jsonResponse({ status: 500, body: {} }),
+        ),
+      });
+      expect(
+        await failingSearchService.searchAndFilterMeals({ search: "curry" }),
+      ).toEqual({
+        ok: false,
+        error: {
+          code: "UPSTREAM_ERROR",
+          message: "TheMealDB returned HTTP 500.",
+          status: 500,
+        },
+      });
+
+      const failingAreaFilterService = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+          async () => jsonResponse({ status: 503, body: {} }),
+        ),
+      });
+      expect(
+        await failingAreaFilterService.searchAndFilterMeals({
+          areas: ["Italian"],
+          availableAreas: ["Italian"],
+        }),
+      ).toEqual({
+        ok: false,
+        error: {
+          code: "UPSTREAM_ERROR",
+          message: "TheMealDB returned HTTP 503.",
+          status: 503,
+        },
+      });
+    });
+
+    it("handles unexpected non-MealDbRequestError exceptions in toServiceResult and getMealById", async () => {
+      const cache = new ServerCache();
+      jest.spyOn(cache, "getOrSet").mockRejectedValue(new Error("boom"));
+
+      const service = createMealDbService({ cache });
+
+      expect(await service.getCategories()).toEqual({
+        ok: false,
+        error: {
+          code: "INVALID_RESPONSE",
+          message: "Unexpected failure while processing TheMealDB response.",
+        },
+      });
+
+      expect(await service.getMealById("52772")).toEqual({
+        ok: false,
+        error: {
+          code: "INVALID_RESPONSE",
+          message: "Unexpected failure while processing TheMealDB response.",
+        },
+      });
+    });
+
+    it("short-circuits empty allowlists and ignores blank or duplicate allowlist entries", async () => {
+      const fetchFn = jest.fn<
+        ReturnType<typeof fetch>,
+        Parameters<typeof fetch>
+      >(async () =>
+        jsonResponse({
+          body: {
+            meals: [makeSummary({ idMeal: "52772", strMeal: "Chicken" })],
+          },
+        }),
+      );
+      const service = createMealDbService({
+        cache: new ServerCache(),
+        fetchFn,
+      });
+
+      expect(
+        await service.searchAndFilterMeals({
+          categories: ["Chicken"],
+          availableCategories: [],
+        }),
+      ).toEqual({
+        ok: true,
+        data: {
+          meals: [],
+          appliedCategories: [],
+          appliedAreas: [],
+        },
+      });
+      expect(fetchFn).not.toHaveBeenCalled();
+
+      const dedupedResult = await service.searchAndFilterMeals({
+        categories: ["chicken"],
+        availableCategories: ["   ", "Chicken", "chicken"],
+      });
+      expect(dedupedResult.ok).toBe(true);
+      if (dedupedResult.ok) {
+        expect(dedupedResult.data.appliedCategories).toEqual(["Chicken"]);
+      }
+      expect(fetchFn).toHaveBeenCalledTimes(1);
     });
   });
 });

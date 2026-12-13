@@ -86,6 +86,32 @@ describe("MealCard", () => {
         id="52772"
         name="Teriyaki Chicken Casserole"
         thumbnail="https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg"
+        category="Chicken"
+        area={null}
+      />,
+    );
+
+    expect(screen.getByText("Chicken")).toBeInTheDocument();
+    expect(screen.queryByText("Japanese")).not.toBeInTheDocument();
+
+    rerender(
+      <MealCard
+        id="52772"
+        name="Teriyaki Chicken Casserole"
+        thumbnail="https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg"
+        category={null}
+        area="Japanese"
+      />,
+    );
+
+    expect(screen.queryByText("Chicken")).not.toBeInTheDocument();
+    expect(screen.getByText("Japanese")).toBeInTheDocument();
+
+    rerender(
+      <MealCard
+        id="52772"
+        name="Teriyaki Chicken Casserole"
+        thumbnail="https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg"
         category={null}
         area={null}
       />,

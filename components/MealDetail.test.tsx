@@ -190,4 +190,26 @@ describe("MealDetail", () => {
       screen.queryByRole("region", { name: "Video Tutorial" }),
     ).not.toBeInTheDocument();
   });
+
+  it("renders category-only or area-only metadata badges when the other field is null", () => {
+    const { rerender } = render(
+      <MealDetail
+        meal={makeMeal({ category: "Chicken", area: null })}
+        returnPath="/"
+      />,
+    );
+
+    expect(screen.getByText(/Category:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Cuisine:/)).not.toBeInTheDocument();
+
+    rerender(
+      <MealDetail
+        meal={makeMeal({ category: null, area: "Japanese" })}
+        returnPath="/"
+      />,
+    );
+
+    expect(screen.queryByText(/Category:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Cuisine:/)).toBeInTheDocument();
+  });
 });

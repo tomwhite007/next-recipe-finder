@@ -25,6 +25,14 @@ const customJestConfig = {
     '!**/node_modules/**',
     '!**/.next/**',
   ],
+  coverageThreshold: {
+    global: {
+      statements: 98,
+      branches: 95,
+      functions: 100,
+      lines: 98,
+    },
+  },
 }
 
 module.exports = createJestConfig(customJestConfig)

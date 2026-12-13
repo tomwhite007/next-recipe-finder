@@ -259,4 +259,47 @@ describe("Home page", () => {
       screen.getByRole("region", { name: "Search results" }),
     ).toHaveAttribute("aria-busy", "true");
   });
+
+  it("renders paginated summary heading on page 2 and omits reset link when error occurs without active query", () => {
+    const { rerender } = render(
+      <Home
+        {...makeProps({
+          meals: makeMeals(3),
+          totalMeals: 15,
+          currentPage: 2,
+          totalPages: 2,
+          selectedCategories: ["Chicken"],
+          hasActiveQuery: true,
+          hasRawFilterParams: true,
+          currentUrl: "/?category=Chicken&page=2",
+        })}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Found 15 meals (Page 2 of 2)",
+      }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <Home
+        {...makeProps({
+          hasActiveQuery: false,
+          currentUrl: "/",
+          errorMessage:
+            "We could not load recipes right now. Please try again shortly.",
+        })}
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(
+      within(alert).getByRole("link", { name: "Try again" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      within(alert).queryByRole("link", { name: "Clear search and filters" }),
+    ).not.toBeInTheDocument();
+  });
 });

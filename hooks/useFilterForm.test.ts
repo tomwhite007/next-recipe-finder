@@ -117,6 +117,14 @@ describe("useFilterForm", () => {
       undefined,
       { scroll: false },
     );
+
+    act(() => {
+      result.current.toggleArea("Antiguan, Barbudan");
+    });
+    expect(result.current.values.areas).toEqual([]);
+    expect(pushMock).toHaveBeenLastCalledWith("/?search=stew", undefined, {
+      scroll: false,
+    });
   });
 
   it("re-synchronises form values when committed SSR props change", () => {

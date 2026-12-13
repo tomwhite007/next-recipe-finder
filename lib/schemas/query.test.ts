@@ -133,4 +133,22 @@ describe("parseSearchParams", () => {
     );
     expect(parseSearchParams({ area: "Thai" }).hasActiveQuery).toBe(true);
   });
+
+  it("ignores non-string array entries and non-object inputs cleanly without throwing", () => {
+    const withNonStringItem = parseSearchParams({
+      category: [123 as unknown as string, "Beef"],
+    });
+    expect(withNonStringItem.categories).toEqual(["Beef"]);
+
+    const fromMalformedInput = parseSearchParams(
+      null as unknown as Record<string, string | string[] | undefined>,
+    );
+    expect(fromMalformedInput).toEqual({
+      search: "",
+      categories: [],
+      areas: [],
+      page: 1,
+      hasActiveQuery: false,
+    });
+  });
 });

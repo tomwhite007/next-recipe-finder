@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 // 1×1 transparent PNG used to satisfy /_next/image requests completely offline.
 const PNG_1X1_BUFFER = Buffer.from(
@@ -45,6 +45,11 @@ export const AXE_AUDIT_ROUTES: readonly AuditRouteCase[] = [
     path: "/meals/9999999",
     expectedStatus: 503,
   },
+  {
+    label: "custom 404 page",
+    path: "/does-not-exist",
+    expectedStatus: 404,
+  },
 ];
 
 export async function stubNextImages(page: Page): Promise<void> {
@@ -85,4 +90,37 @@ export function getCategoryGroup(page: Page): Locator {
 
 export function getAreaGroup(page: Page): Locator {
   return page.getByRole("group", { name: "Cuisine / Area" });
+}
+
+export function getSearchbox(page: Page): Locator {
+  return page.getByRole("searchbox", { name: "Search for meals" });
+}
+
+export function getActiveFilters(page: Page): Locator {
+  return page.getByRole("list", { name: "Active filters" });
+}
+
+export function getPagination(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Pagination" });
+}
+
+export function getMealCardsList(page: Page): Locator {
+  return getResultsRegion(page).locator(":scope > ul:not([aria-label])");
+}
+
+function createUniqueSuffix(testInfo: TestInfo): string {
+  return `${Date.now()}-${testInfo.workerIndex}-${Math.floor(Math.random() * 10000)}`;
+}
+
+export function createTransientSearchQuery(testInfo: TestInfo): string {
+  return `transient-error-${createUniqueSuffix(testInfo)}`;
+}
+
+export function createSlowSearchQuery(testInfo: TestInfo): string {
+  return `slow-search-${createUniqueSuffix(testInfo)}`;
+}
+
+export function createTransientMealId(testInfo: TestInfo): string {
+  const uniqueDigits = `${String(Date.now()).slice(-6)}${String(testInfo.workerIndex).padStart(2, "0")}`;
+  return `9999${uniqueDigits}`;
 }

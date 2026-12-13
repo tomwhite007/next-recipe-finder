@@ -135,6 +135,10 @@ describe("toMealDetailDto", () => {
 
   it("parses single-paragraph and multi-step instructions whilst stripping redundant step prefixes and headers", () => {
     expect(
+      toMealDetailDto(makeBaseMeal({ strInstructions: null })).instructions,
+    ).toEqual([]);
+
+    expect(
       toMealDetailDto(
         makeBaseMeal({ strInstructions: "Mix everything together and serve." }),
       ).instructions,
@@ -222,6 +226,8 @@ describe("toMealDetailDto", () => {
       "https://evil.com/images/a.jpg",
       "https://www.themealdb.com/other/a.jpg",
       "https://www.themealdb.com/images/%2e%2e/secret.jpg",
+      "https://www.themealdb.com/images/%E0%A4%A.jpg",
+      "https://www.themealdb.com/images/media/%5csecret.jpg",
       "https://user:pass@www.themealdb.com/images/a.jpg",
       "",
     ];

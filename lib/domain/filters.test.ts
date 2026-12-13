@@ -108,11 +108,15 @@ describe("filterMeals", () => {
     makeMeal("4", "Pad Thai", "Seafood", "Thai"),
   ];
 
-  it("returns all meals as a shallow copy when criteria are empty", () => {
+  it("returns all meals as a shallow copy when criteria are empty or whitespace-only", () => {
     const filtered = filterMeals(meals, { categories: [], areas: [] });
 
     expect(filtered).toEqual(meals);
     expect(filtered).not.toBe(meals);
+
+    expect(
+      filterMeals(meals, { categories: ["   "], areas: ["\t"] }),
+    ).toEqual(meals);
   });
 
   it("applies OR within categories and OR within areas independently", () => {

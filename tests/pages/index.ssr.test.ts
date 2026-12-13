@@ -296,4 +296,95 @@ describe("pages/index getServerSideProps", () => {
 
     expect(JSON.parse(JSON.stringify(props))).toEqual(props);
   });
+
+  it("reports combined metadata failure message when both categories and areas fail", async () => {
+    mockedGetCategories.mockResolvedValue({
+      ok: false,
+      error: { code: "UPSTREAM_ERROR", message: "Categories down", status: 503 },
+    });
+    mockedGetAreas.mockResolvedValue({
+      ok: false,
+      error: { code: "UPSTREAM_ERROR", message: "Areas down", status: 503 },
+    });
+
+    const { context, headers } = createSsrContext({});
+    const props = await extractProps(await getServerSideProps(context));
+
+    expect(props.categories).toEqual([]);
+    expect(props.areas).toEqual([]);
+    expect(props.errorMessage).toBeNull();
+    expect(props.metadataErrorMessage).toBe(
+      "Filter options are temporarily unavailable. You can still search by meal name or try again.",
+    );
+    expect(headers["Cache-Control"]).toBe("no-store");
+  });
+
+  it("allows filter queries to proceed when only the unrequested metadata group fails", async () => {
+    mockedGetAreas.mockResolvedValue({
+      ok: false,
+      error: { code: "TIMEOUT", message: "Areas timed out" },
+    });
+    mockedSearchAndFilterMeals.mockResolvedValue({
+      ok: true,
+      data: {
+        meals: makeMeals(1),
+        appliedCategories: ["Chicken"],
+        appliedAreas: [],
+      },
+    });
+
+    const { context: catCtx, headers: catHeaders } = createSsrContext({
+      category: "Chicken",
+    });
+    const catProps = await extractProps(await getServerSideProps(catCtx));
+
+    expect(mockedSearchAndFilterMeals).toHaveBeenCalledWith({
+      search: "",
+      categories: ["Chicken"],
+      areas: [],
+      availableCategories: ["Beef", "Chicken", "Vegetarian"],
+      availableAreas: undefined,
+    });
+    expect(catProps.errorMessage).toBeNull();
+    expect(catProps.metadataErrorMessage).toBe(
+      "Cuisine filters are temporarily unavailable. You can still search or filter by category.",
+    );
+    expect(catHeaders["Cache-Control"]).toBe("no-store");
+
+    jest.clearAllMocks();
+    mockedGetCategories.mockResolvedValue({
+      ok: false,
+      error: { code: "TIMEOUT", message: "Categories timed out" },
+    });
+    mockedGetAreas.mockResolvedValue({
+      ok: true,
+      data: ["British", "Italian", "Japanese"],
+    });
+    mockedSearchAndFilterMeals.mockResolvedValue({
+      ok: true,
+      data: {
+        meals: makeMeals(1),
+        appliedCategories: [],
+        appliedAreas: ["Italian"],
+      },
+    });
+
+    const { context: areaCtx, headers: areaHeaders } = createSsrContext({
+      area: "Italian",
+    });
+    const areaProps = await extractProps(await getServerSideProps(areaCtx));
+
+    expect(mockedSearchAndFilterMeals).toHaveBeenCalledWith({
+      search: "",
+      categories: [],
+      areas: ["Italian"],
+      availableCategories: undefined,
+      availableAreas: ["British", "Italian", "Japanese"],
+    });
+    expect(areaProps.errorMessage).toBeNull();
+    expect(areaProps.metadataErrorMessage).toBe(
+      "Category filters are temporarily unavailable. You can still search or filter by cuisine.",
+    );
+    expect(areaHeaders["Cache-Control"]).toBe("no-store");
+  });
 });

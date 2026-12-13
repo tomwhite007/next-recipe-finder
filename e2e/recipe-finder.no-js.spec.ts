@@ -1,12 +1,16 @@
 import { expect, test, type Page, type Response } from "@playwright/test";
 import {
   AXE_AUDIT_ROUTES,
+  createTransientSearchQuery,
   expectAccessiblePage,
   expectNoHorizontalOverflow,
+  getActiveFilters,
   getAreaGroup,
   getCategoryGroup,
   getFilterAside,
+  getPagination,
   getResultsRegion,
+  getSearchbox,
   stubNextImages,
 } from "./helpers";
 
@@ -64,9 +68,7 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
   }) => {
     await page.goto("/");
 
-    await page
-      .getByRole("searchbox", { name: "Search for meals" })
-      .fill("Chicken");
+    await getSearchbox(page).fill("Chicken");
     await getCategoryGroup(page)
       .getByRole("checkbox", { name: "Chicken" })
       .check();
@@ -105,9 +107,7 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
   }) => {
     await page.goto("/");
 
-    await page
-      .getByRole("searchbox", { name: "Search for meals" })
-      .fill("Chicken");
+    await getSearchbox(page).fill("Chicken");
     await getCategoryGroup(page)
       .getByRole("checkbox", { name: "Chicken" })
       .check();
@@ -129,7 +129,7 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
       resultsRegion.getByRole("link", { name: /Belgian Waterzooi Chicken/ }),
     ).toBeVisible();
 
-    const activeFilters = page.getByRole("list", { name: "Active filters" });
+    const activeFilters = getActiveFilters(page);
     await activeFilters
       .getByRole("link", { name: "Remove Area: Belgian" })
       .click();
@@ -140,7 +140,7 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
 
     // Pagination and detail navigation with preserved back link without JS.
     await page.goto("/?category=Chicken");
-    const pagination = page.getByRole("navigation", { name: "Pagination" });
+    const pagination = getPagination(page);
     await pagination.getByRole("link", { name: "Next page" }).click();
     await expect(page).toHaveURL("/?category=Chicken&page=2");
     await expect(
@@ -156,6 +156,42 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
     await expect(page).toHaveURL(/\/meals\/53511\?from=/);
     await page.getByRole("link", { name: /Back to search results/ }).click();
     await expect(page).toHaveURL("/?category=Chicken&page=2");
+
+    await pagination.getByRole("link", { name: "Previous page" }).click();
+    await expect(page).toHaveURL("/?category=Chicken");
+    await pagination.getByRole("link", { name: "Page 2" }).click();
+    await expect(page).toHaveURL("/?category=Chicken&page=2");
+  });
+
+  test("recovers from transient upstream error via Try again and serves custom 404 without JavaScript", async ({
+    page,
+  }, testInfo) => {
+    await page.goto(`/?search=${createTransientSearchQuery(testInfo)}`);
+
+    const resultsRegion = getResultsRegion(page);
+    const alert = resultsRegion.getByRole("alert");
+    await expect(
+      alert.getByRole("heading", {
+        level: 2,
+        name: "Unable to load recipes",
+      }),
+    ).toBeVisible();
+
+    await alert.getByRole("link", { name: "Try again" }).click();
+    await expect(
+      resultsRegion.getByRole("heading", { level: 2, name: "Found 1 meal" }),
+    ).toBeVisible();
+    await expect(
+      resultsRegion.getByRole("link", { name: /Antiguan Pepperpot Chicken/ }),
+    ).toBeVisible();
+
+    const notFoundResponse = await page.goto("/does-not-exist");
+    expect(notFoundResponse?.status()).toBe(404);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Page Not Found" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page).toHaveURL("/");
   });
 });
 

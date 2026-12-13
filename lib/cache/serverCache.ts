@@ -157,14 +157,11 @@ export class ServerCache {
     const matchingKeys = [...this.cache.keys()].filter((key) =>
       key.startsWith(prefix),
     );
-    let removed = 0;
-
     for (const key of matchingKeys) {
-      if (this.cache.delete(key)) {
-        removed += 1;
-      }
+      this.cache.delete(key);
     }
 
+    const removed = matchingKeys.length;
     this.invalidations += removed;
     return removed;
   }
