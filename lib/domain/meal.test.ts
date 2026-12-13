@@ -175,6 +175,26 @@ describe("toMealDetailDto", () => {
     ]);
   });
 
+  it("strips bare standalone step numbers without trailing punctuation while preserving ingredient quantities", () => {
+    const bareNumberSteps = [
+      "1",
+      "Preheat oven to 425 degrees.",
+      "2",
+      "Toss carrots on a baking sheet.",
+      "3",
+      "200 g cheese goes on top last.",
+    ].join("\r\n");
+
+    expect(
+      toMealDetailDto(makeBaseMeal({ strInstructions: bareNumberSteps }))
+        .instructions,
+    ).toEqual([
+      "Preheat oven to 425 degrees.",
+      "Toss carrots on a baking sheet.",
+      "200 g cheese goes on top last.",
+    ]);
+  });
+
   it("enforces the YouTube HTTPS hostname allowlist and rejects unsafe URLs", () => {
     const validUrls = [
       "https://youtube.com/watch?v=123",

@@ -88,8 +88,9 @@ function parseTags(rawTags: string | null | undefined): string[] {
   return dedupeStringsCaseInsensitive(rawTags.split(","));
 }
 
-// Strip standalone step headings and leading numbering so semantic <ol>
-// rendering never produces duplicate step prefixes.
+// Strip standalone step headings (including bare numbers without punctuation,
+// as on meal 52996) and leading numbering so semantic <ol> rendering never
+// produces duplicate step prefixes.
 function parseInstructions(
   rawInstructions: string | null | undefined,
 ): string[] {
@@ -105,7 +106,7 @@ function parseInstructions(
       continue;
     }
 
-    if (/^(?:step\s*\d+\s*[:.-]?|\d+\s*[.):-])$/i.test(trimmed)) {
+    if (/^(?:step\s*)?\d+\s*[.):-]?$/i.test(trimmed)) {
       continue;
     }
 
