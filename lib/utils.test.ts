@@ -62,10 +62,11 @@ describe("getSafeReturnPath", () => {
     ).toBe("/?search=pasta&category=Beef&category=Chicken&area=Italian&page=2");
   });
 
-  it("canonicalises page=1 and strips unknown parameters down to '/'", () => {
+  it("canonicalises page=1, strips fragments, and strips unknown parameters down to '/'", () => {
     expect(getSafeReturnPath("/?page=1")).toBe("/");
     expect(getSafeReturnPath("/?unknown=1&page=abc")).toBe("/");
     expect(getSafeReturnPath("/?")).toBe("/");
+    expect(getSafeReturnPath("/?search=pasta#results")).toBe("/?search=pasta");
   });
 
   it("rejects arrays, undefined, control characters, open-redirect attempts, and non-root paths", () => {

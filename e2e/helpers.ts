@@ -38,7 +38,7 @@ export const AXE_AUDIT_ROUTES: readonly AuditRouteCase[] = [
   {
     label: "homepage upstream error",
     path: "/?search=trigger-upstream-error",
-    expectedStatus: 200,
+    expectedStatus: 503,
   },
   {
     label: "detail 503 upstream error",

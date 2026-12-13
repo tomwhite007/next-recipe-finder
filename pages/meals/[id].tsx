@@ -4,6 +4,7 @@ import MealDetail from "@/components/MealDetail";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import ErrorView from "@/components/ui/ErrorView";
 import { parseMealId, type MealDetailDto } from "@/lib/domain/meal";
+import { setNoStoreHeaders, setPublicCacheHeaders } from "@/lib/http/cacheHeaders";
 import { getMealById } from "@/lib/services/mealdb";
 import { getSafeReturnPath } from "@/lib/utils";
 
@@ -27,10 +28,6 @@ export type MealDetailPageProps =
       retryHref: string;
       returnPath: string;
     };
-
-const DETAIL_CACHE_HEADER = "public, s-maxage=60, stale-while-revalidate=300";
-const DETAIL_CDN_CACHE_HEADER =
-  "public, durable, s-maxage=60, stale-while-revalidate=300";
 
 function buildMealDescription(meal: MealDetailDto): string {
   const details = [meal.area, meal.category].filter(
@@ -64,7 +61,7 @@ export const getServerSideProps: GetServerSideProps<MealDetailPageProps> = async
 
   if (validId === null) {
     context.res.statusCode = 404;
-    context.res.setHeader("Cache-Control", "no-store");
+    setNoStoreHeaders(context.res);
     return {
       props: {
         status: "not_found",
@@ -77,8 +74,7 @@ export const getServerSideProps: GetServerSideProps<MealDetailPageProps> = async
   const result = await getMealById(validId);
 
   if (result.ok) {
-    context.res.setHeader("Cache-Control", DETAIL_CACHE_HEADER);
-    context.res.setHeader("Netlify-CDN-Cache-Control", DETAIL_CDN_CACHE_HEADER);
+    setPublicCacheHeaders(context.res, "active");
     return {
       props: {
         status: "found",
@@ -93,7 +89,7 @@ export const getServerSideProps: GetServerSideProps<MealDetailPageProps> = async
     result.error.code === "NOT_FOUND"
   ) {
     context.res.statusCode = 404;
-    context.res.setHeader("Cache-Control", "no-store");
+    setNoStoreHeaders(context.res);
     return {
       props: {
         status: "not_found",
@@ -104,7 +100,7 @@ export const getServerSideProps: GetServerSideProps<MealDetailPageProps> = async
   }
 
   context.res.statusCode = 503;
-  context.res.setHeader("Cache-Control", "no-store");
+  setNoStoreHeaders(context.res);
   return {
     props: {
       status: "error",

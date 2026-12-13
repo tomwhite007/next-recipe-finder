@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { setNoStoreHeaders } from "@/lib/http/cacheHeaders";
 
 interface HealthResponse {
   status: "ok";
@@ -24,7 +25,7 @@ export default function handler(
     return res.status(405).json({ error: "Method Not Allowed" });
   }
 
-  res.setHeader("Cache-Control", "no-store");
+  setNoStoreHeaders(res);
   return res.status(200).json({
     status: "ok",
     timestamp: new Date().toISOString(),

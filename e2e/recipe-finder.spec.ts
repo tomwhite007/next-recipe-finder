@@ -325,7 +325,8 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
       page.getByRole("heading", { level: 1, name: "Meal Not Found" }),
     ).toBeVisible();
 
-    await page.goto("/?search=trigger-upstream-error");
+    const homeErrorResponse = await page.goto("/?search=trigger-upstream-error");
+    expect(homeErrorResponse?.status()).toBe(503);
     const homeAlert = getResultsRegion(page).getByRole("alert");
     await expect(homeAlert).toBeVisible();
     await expect(
@@ -472,7 +473,7 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
       resultsRegion.getByRole("heading", { level: 2, name: "Found 1 meal" }),
     ).toBeVisible();
 
-    // SSR Cache-Control headers across healthy and failure responses.
+    // SSR Cache-Control and baseline security headers across healthy and failure responses.
     const homeHeaders = (await page.goto("/"))?.headers() ?? {};
     expect(homeHeaders["cache-control"]).toBe(
       "public, s-maxage=3600, stale-while-revalidate=86400",
@@ -480,6 +481,14 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
     expect(homeHeaders["netlify-cdn-cache-control"]).toBe(
       "public, durable, s-maxage=3600, stale-while-revalidate=86400",
     );
+    expect(homeHeaders["x-content-type-options"]).toBe("nosniff");
+    expect(homeHeaders["referrer-policy"]).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(homeHeaders["permissions-policy"]).toBe(
+      "camera=(), microphone=(), geolocation=()",
+    );
+    expect(homeHeaders["x-frame-options"]).toBe("DENY");
 
     const activeHeaders =
       (await page.goto("/?category=Chicken"))?.headers() ?? {};

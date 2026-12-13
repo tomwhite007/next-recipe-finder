@@ -25,6 +25,12 @@ export interface MealSummary {
   strCountry?: string | null;
 }
 
+export interface SearchMeal extends MealSummary {
+  strCategory: string | null;
+  strArea: string | null;
+  strCountry: string | null;
+}
+
 export interface Ingredient {
   ingredient: string;
   measure: string;

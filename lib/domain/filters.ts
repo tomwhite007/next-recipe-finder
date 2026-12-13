@@ -97,10 +97,9 @@ export function combineFilteredMealLists<
  * Filters full meal records in memory using OR within categories, OR within areas,
  * and AND across both filter groups (case-insensitive, trimmed matching).
  */
-export function filterMeals(
-  meals: readonly Meal[],
-  criteria: MealFilterCriteria,
-): Meal[] {
+export function filterMeals<
+  T extends Pick<Meal, "strCategory" | "strArea" | "strCountry">,
+>(meals: readonly T[], criteria: MealFilterCriteria): T[] {
   const categorySet = normaliseFilterSet(criteria.categories);
   const areaSet = normaliseFilterSet(criteria.areas);
 

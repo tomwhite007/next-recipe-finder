@@ -37,11 +37,13 @@ function createSsrContext(
   query: Record<string, string | string[] | undefined> = {},
 ): {
   context: GetServerSidePropsContext;
+  res: ServerResponse;
   headers: Record<string, string>;
 } {
   const headers: Record<string, string> = {};
   const req = { headers: {} } as IncomingMessage;
   const res = {
+    statusCode: 200,
     setHeader: jest.fn(
       (name: string, value: string | number | readonly string[]) => {
         headers[name] = Array.isArray(value) ? value.join(", ") : String(value);
@@ -57,6 +59,7 @@ function createSsrContext(
       query,
       resolvedUrl: "/",
     } as GetServerSidePropsContext,
+    res,
     headers,
   };
 }
@@ -140,6 +143,8 @@ describe("pages/index getServerSideProps", () => {
 
     expect(mockedSearchAndFilterMeals).toHaveBeenCalledWith({
       search: "chicken",
+      categories: [],
+      areas: [],
     });
 
     expect(props.meals).toHaveLength(12);
@@ -178,8 +183,6 @@ describe("pages/index getServerSideProps", () => {
       search: "pasta",
       categories: ["chicken"],
       areas: ["italian"],
-      availableCategories: ["Beef", "Chicken", "Vegetarian"],
-      availableAreas: ["British", "Italian", "Japanese"],
     });
 
     expect(props.meals).toHaveLength(3);
@@ -217,7 +220,7 @@ describe("pages/index getServerSideProps", () => {
     expect(props.currentUrl).toBe("/");
   });
 
-  it("never calls searchAndFilterMeals when a requested filter metadata fetch fails and returns no-store", async () => {
+  it("returns HTTP 503 and no-store when filter metadata and searchAndFilterMeals fail", async () => {
     mockedGetCategories.mockResolvedValue({
       ok: false,
       error: {
@@ -226,23 +229,31 @@ describe("pages/index getServerSideProps", () => {
         status: 503,
       },
     });
+    mockedSearchAndFilterMeals.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "UPSTREAM_ERROR",
+        message: "TheMealDB returned HTTP 503.",
+        status: 503,
+      },
+    });
 
-    const { context, headers } = createSsrContext({
+    const { context, res, headers } = createSsrContext({
       category: "Beef",
       page: "2",
     });
     const props = await extractProps(await getServerSideProps(context));
 
-    expect(mockedSearchAndFilterMeals).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(503);
     expect(props.errorMessage).toBe(
-      "We could not load the selected filters right now. Please try again shortly.",
+      "We could not load recipes right now. Please try again shortly.",
     );
     expect(props.currentUrl).toBe("/?category=Beef&page=2");
     expect(headers["Cache-Control"]).toBe("no-store");
     expect(headers["Netlify-CDN-Cache-Control"]).toBeUndefined();
   });
 
-  it("returns a friendly error message and no-store when searchAndFilterMeals fails", async () => {
+  it("returns HTTP 503, a friendly error message, and no-store when searchAndFilterMeals fails", async () => {
     mockedSearchAndFilterMeals.mockResolvedValue({
       ok: false,
       error: {
@@ -251,9 +262,10 @@ describe("pages/index getServerSideProps", () => {
       },
     });
 
-    const { context, headers } = createSsrContext({ search: "curry" });
+    const { context, res, headers } = createSsrContext({ search: "curry" });
     const props = await extractProps(await getServerSideProps(context));
 
+    expect(res.statusCode).toBe(503);
     expect(props.errorMessage).toBe(
       "We could not load recipes right now. Please try again shortly.",
     );
@@ -262,7 +274,7 @@ describe("pages/index getServerSideProps", () => {
     expect(headers["Cache-Control"]).toBe("no-store");
   });
 
-  it("supports partial metadata degradation on search-only requests whilst setting no-store", async () => {
+  it("supports partial metadata degradation on search-only requests whilst keeping HTTP 200 and setting no-store", async () => {
     mockedGetAreas.mockResolvedValue({
       ok: false,
       error: {
@@ -279,9 +291,10 @@ describe("pages/index getServerSideProps", () => {
       },
     });
 
-    const { context, headers } = createSsrContext({ search: "chicken" });
+    const { context, res, headers } = createSsrContext({ search: "chicken" });
     const props = await extractProps(await getServerSideProps(context));
 
+    expect(res.statusCode).toBe(200);
     expect(props.errorMessage).toBeNull();
     expect(props.metadataErrorMessage).toBe(
       "Cuisine filters are temporarily unavailable. You can still search or filter by category.",
@@ -342,8 +355,6 @@ describe("pages/index getServerSideProps", () => {
       search: "",
       categories: ["Chicken"],
       areas: [],
-      availableCategories: ["Beef", "Chicken", "Vegetarian"],
-      availableAreas: undefined,
     });
     expect(catProps.errorMessage).toBeNull();
     expect(catProps.metadataErrorMessage).toBe(
@@ -378,8 +389,6 @@ describe("pages/index getServerSideProps", () => {
       search: "",
       categories: [],
       areas: ["Italian"],
-      availableCategories: undefined,
-      availableAreas: ["British", "Italian", "Japanese"],
     });
     expect(areaProps.errorMessage).toBeNull();
     expect(areaProps.metadataErrorMessage).toBe(

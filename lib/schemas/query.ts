@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dedupeStringsCaseInsensitive } from "@/lib/domain/strings";
 
 export const MAX_SEARCH_LENGTH = 200;
 export const MAX_FILTER_VALUES = 50;
@@ -33,33 +34,10 @@ function normaliseFilterList(value: unknown): string[] {
         ? value
         : [];
 
-  const result: string[] = [];
-  const seen = new Set<string>();
-
-  for (const item of rawItems) {
-    if (typeof item !== "string") {
-      continue;
-    }
-
-    const trimmed = item.trim();
-    if (trimmed.length === 0 || trimmed.length > MAX_FILTER_VALUE_LENGTH) {
-      continue;
-    }
-
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    result.push(trimmed);
-
-    if (result.length >= MAX_FILTER_VALUES) {
-      break;
-    }
-  }
-
-  return result;
+  return dedupeStringsCaseInsensitive(rawItems, {
+    maxLength: MAX_FILTER_VALUE_LENGTH,
+    maxItems: MAX_FILTER_VALUES,
+  });
 }
 
 function normalisePage(value: unknown): number {

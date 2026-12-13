@@ -202,7 +202,7 @@ describe("toMealDetailDto", () => {
     }
   });
 
-  it("enforces the thumbnail allowlist for TheMealDB HTTPS URLs and local fixture paths", () => {
+  it("enforces the thumbnail allowlist for TheMealDB HTTPS URLs", () => {
     expect(
       toMealDetailDto(
         makeBaseMeal({
@@ -211,13 +211,8 @@ describe("toMealDetailDto", () => {
       ).thumbnail,
     ).toBe("https://www.themealdb.com/images/media/meals/abc.jpg");
 
-    expect(
-      toMealDetailDto(
-        makeBaseMeal({ strMealThumb: "/images/fixtures/meal-1.jpg" }),
-      ).thumbnail,
-    ).toBe("/images/fixtures/meal-1.jpg");
-
     const invalidThumbnails = [
+      "/images/fixtures/meal-1.jpg",
       "/images/../secret.jpg",
       "/images//meal.jpg",
       "/images/meal?query=1",

@@ -1,4 +1,5 @@
-import type { Ingredient, Meal, MealSummary } from "@/types/meal";
+import { dedupeStringsCaseInsensitive } from "@/lib/domain/strings";
+import type { Ingredient, Meal, MealSummary, SearchMeal } from "@/types/meal";
 
 /**
  * Minimal meal summary DTO serialised into list views via `getServerSideProps`.
@@ -80,25 +81,7 @@ function parseTags(rawTags: string | null | undefined): string[] {
     return [];
   }
 
-  const tags: string[] = [];
-  const seen = new Set<string>();
-
-  for (const part of rawTags.split(",")) {
-    const trimmed = part.trim();
-    if (trimmed.length === 0) {
-      continue;
-    }
-
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    tags.push(trimmed);
-  }
-
-  return tags;
+  return dedupeStringsCaseInsensitive(rawTags.split(","));
 }
 
 function parseInstructions(
@@ -164,17 +147,6 @@ function safeMealThumbUrl(rawUrl: string | null | undefined): string | null {
     return null;
   }
 
-  if (trimmed.startsWith("/images/")) {
-    if (
-      /^\/images\/[a-zA-Z0-9._/-]+$/.test(trimmed) &&
-      !trimmed.includes("..") &&
-      !trimmed.includes("//")
-    ) {
-      return trimmed;
-    }
-    return null;
-  }
-
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -228,9 +200,11 @@ export function parseMealId(raw: unknown): string | null {
 }
 
 /**
- * Maps a full `Meal` or `MealSummary` record to a minimal serialisable card DTO.
+ * Maps a `Meal`, `SearchMeal`, or `MealSummary` record to a minimal serialisable card DTO.
  */
-export function toMealCardDto(meal: Meal | MealSummary): MealCardDto {
+export function toMealCardDto(
+  meal: Meal | MealSummary | SearchMeal,
+): MealCardDto {
   const area =
     ("strArea" in meal ? nullableTrimmed(meal.strArea) : null) ??
     ("strCountry" in meal ? nullableTrimmed(meal.strCountry) : null);

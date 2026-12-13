@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import type { ServerResponse } from "node:http";
 import type { GetServerSideProps } from "next";
 import Head from "next/head";
 import ActiveFilters from "@/components/ActiveFilters";
@@ -12,13 +11,12 @@ import { useIsRouteLoading } from "@/components/layout/RouteLoadingContext";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import type { MealCardDto } from "@/lib/domain/meal";
 import { DEFAULT_PAGE_SIZE, paginateItems } from "@/lib/domain/pagination";
+import { setNoStoreHeaders, setPublicCacheHeaders } from "@/lib/http/cacheHeaders";
 import { parseSearchParams } from "@/lib/schemas/query";
 import {
   getAreas,
   getCategories,
   searchAndFilterMeals,
-  type SearchAndFilterResult,
-  type ServiceResult,
 } from "@/lib/services/mealdb";
 import { buildFilterUrl } from "@/lib/utils";
 
@@ -41,15 +39,6 @@ export interface HomeProps {
   errorMessage: string | null;
   metadataErrorMessage: string | null;
 }
-
-const DEFAULT_CACHE_HEADER =
-  "public, s-maxage=3600, stale-while-revalidate=86400";
-const DEFAULT_CDN_CACHE_HEADER =
-  "public, durable, s-maxage=3600, stale-while-revalidate=86400";
-const ACTIVE_CACHE_HEADER =
-  "public, s-maxage=60, stale-while-revalidate=300";
-const ACTIVE_CDN_CACHE_HEADER =
-  "public, durable, s-maxage=60, stale-while-revalidate=300";
 
 function buildMetadataErrorMessage(
   categoriesOk: boolean,
@@ -96,25 +85,6 @@ function buildPageTitle(
   return `Filtered Recipes${pageSuffix} | Recipe Finder`;
 }
 
-function applyCacheHeaders(
-  res: ServerResponse,
-  options: { hasActiveQuery: boolean; hasAnyFailure: boolean },
-): void {
-  if (options.hasAnyFailure) {
-    res.setHeader("Cache-Control", "no-store");
-    return;
-  }
-
-  if (!options.hasActiveQuery) {
-    res.setHeader("Cache-Control", DEFAULT_CACHE_HEADER);
-    res.setHeader("Netlify-CDN-Cache-Control", DEFAULT_CDN_CACHE_HEADER);
-    return;
-  }
-
-  res.setHeader("Cache-Control", ACTIVE_CACHE_HEADER);
-  res.setHeader("Netlify-CDN-Cache-Control", ACTIVE_CDN_CACHE_HEADER);
-}
-
 /**
  * Fetches filter metadata and optional search/filter meal results on the server,
  * clamping pagination and configuring tiered HTTP/CDN cache headers.
@@ -126,47 +96,17 @@ export const getServerSideProps: GetServerSideProps<HomeProps> = async (
   const hasRawFilterParams =
     parsed.categories.length > 0 || parsed.areas.length > 0;
 
-  let categoriesResult: ServiceResult<string[]>;
-  let areasResult: ServiceResult<string[]>;
-  let searchResult: ServiceResult<SearchAndFilterResult> | null = null;
-  let errorMessage: string | null = null;
-
-  if (!parsed.hasActiveQuery) {
-    [categoriesResult, areasResult] = await Promise.all([
-      getCategories(),
-      getAreas(),
-    ]);
-  } else if (!hasRawFilterParams) {
-    [categoriesResult, areasResult, searchResult] = await Promise.all([
-      getCategories(),
-      getAreas(),
-      searchAndFilterMeals({ search: parsed.search }),
-    ]);
-  } else {
-    [categoriesResult, areasResult] = await Promise.all([
-      getCategories(),
-      getAreas(),
-    ]);
-
-    const missingRequiredCategories =
-      parsed.categories.length > 0 && !categoriesResult.ok;
-    const missingRequiredAreas = parsed.areas.length > 0 && !areasResult.ok;
-
-    if (missingRequiredCategories || missingRequiredAreas) {
-      errorMessage =
-        "We could not load the selected filters right now. Please try again shortly.";
-    } else {
-      searchResult = await searchAndFilterMeals({
-        search: parsed.search,
-        categories: parsed.categories,
-        areas: parsed.areas,
-        availableCategories: categoriesResult.ok
-          ? categoriesResult.data
-          : undefined,
-        availableAreas: areasResult.ok ? areasResult.data : undefined,
-      });
-    }
-  }
+  const [categoriesResult, areasResult, searchResult] = await Promise.all([
+    getCategories(),
+    getAreas(),
+    parsed.hasActiveQuery
+      ? searchAndFilterMeals({
+          search: parsed.search,
+          categories: parsed.categories,
+          areas: parsed.areas,
+        })
+      : Promise.resolve(null),
+  ]);
 
   const categories = categoriesResult.ok ? categoriesResult.data : [];
   const areas = areasResult.ok ? areasResult.data : [];
@@ -175,6 +115,7 @@ export const getServerSideProps: GetServerSideProps<HomeProps> = async (
     areasResult.ok,
   );
 
+  let errorMessage: string | null = null;
   let meals: MealCardDto[] = [];
   let totalMeals = 0;
   let currentPage = 1;
@@ -186,6 +127,7 @@ export const getServerSideProps: GetServerSideProps<HomeProps> = async (
     if (!searchResult.ok) {
       errorMessage =
         "We could not load recipes right now. Please try again shortly.";
+      context.res.statusCode = 503;
     } else {
       const paginated = paginateItems(
         searchResult.data.meals,
@@ -218,10 +160,14 @@ export const getServerSideProps: GetServerSideProps<HomeProps> = async (
             page: currentPage,
           });
 
-  applyCacheHeaders(context.res, {
-    hasActiveQuery: parsed.hasActiveQuery,
-    hasAnyFailure: errorMessage !== null || metadataErrorMessage !== null,
-  });
+  if (errorMessage !== null || metadataErrorMessage !== null) {
+    setNoStoreHeaders(context.res);
+  } else {
+    setPublicCacheHeaders(
+      context.res,
+      parsed.hasActiveQuery ? "active" : "default",
+    );
+  }
 
   return {
     props: {

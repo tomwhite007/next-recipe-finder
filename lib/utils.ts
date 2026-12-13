@@ -79,25 +79,15 @@ export function getSafeReturnPath(
     return "/";
   }
 
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(raw, "https://example.invalid");
-  } catch {
-    return "/";
-  }
-
-  if (
-    parsedUrl.origin !== "https://example.invalid" ||
-    parsedUrl.pathname !== "/"
-  ) {
-    return "/";
-  }
+  const hashIndex = raw.indexOf("#");
+  const queryString = hashIndex === -1 ? raw.slice(2) : raw.slice(2, hashIndex);
+  const searchParams = new URLSearchParams(queryString);
 
   const parsedParams = parseSearchParams({
-    search: parsedUrl.searchParams.getAll("search"),
-    category: parsedUrl.searchParams.getAll("category"),
-    area: parsedUrl.searchParams.getAll("area"),
-    page: parsedUrl.searchParams.getAll("page"),
+    search: searchParams.getAll("search"),
+    category: searchParams.getAll("category"),
+    area: searchParams.getAll("area"),
+    page: searchParams.getAll("page"),
   });
 
   return buildFilterUrl({
