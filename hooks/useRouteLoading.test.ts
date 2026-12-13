@@ -155,4 +155,30 @@ describe("useRouteLoading", () => {
     const { result } = renderHook(() => useRouteLoading());
     expect(result.current).toBe(false);
   });
+
+  it("preserves listeners and pending timers when router returns a new object with the same events emitter", () => {
+    const events = createMockRouterEvents();
+    mockedUseRouter.mockImplementation(() => ({ events }));
+
+    const { result, rerender } = renderHook(() => useRouteLoading());
+
+    expect(events.on).toHaveBeenCalledTimes(3);
+    expect(events.off).not.toHaveBeenCalled();
+
+    act(() => {
+      events.emit("routeChangeStart");
+    });
+
+    // Simulate a Next.js navigation returning a fresh router object reference.
+    rerender();
+
+    expect(events.on).toHaveBeenCalledTimes(3);
+    expect(events.off).not.toHaveBeenCalled();
+    expect(result.current).toBe(false);
+
+    act(() => {
+      jest.advanceTimersByTime(ROUTE_LOADING_DELAY_MS);
+    });
+    expect(result.current).toBe(true);
+  });
 });

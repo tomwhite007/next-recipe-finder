@@ -20,10 +20,11 @@ export function useRouteLoading({
   delayMs = ROUTE_LOADING_DELAY_MS,
 }: UseRouteLoadingOptions = {}): boolean {
   const router = useRouter();
+  const routerEvents = router?.events;
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (!router?.events) {
+    if (!routerEvents) {
       return;
     }
 
@@ -49,17 +50,17 @@ export function useRouteLoading({
       setIsLoading(false);
     };
 
-    router.events.on("routeChangeStart", handleRouteChangeStart);
-    router.events.on("routeChangeComplete", handleRouteChangeEnd);
-    router.events.on("routeChangeError", handleRouteChangeEnd);
+    routerEvents.on("routeChangeStart", handleRouteChangeStart);
+    routerEvents.on("routeChangeComplete", handleRouteChangeEnd);
+    routerEvents.on("routeChangeError", handleRouteChangeEnd);
 
     return () => {
       clearPendingTimer();
-      router.events.off("routeChangeStart", handleRouteChangeStart);
-      router.events.off("routeChangeComplete", handleRouteChangeEnd);
-      router.events.off("routeChangeError", handleRouteChangeEnd);
+      routerEvents.off("routeChangeStart", handleRouteChangeStart);
+      routerEvents.off("routeChangeComplete", handleRouteChangeEnd);
+      routerEvents.off("routeChangeError", handleRouteChangeEnd);
     };
-  }, [router, delayMs]);
+  }, [routerEvents, delayMs]);
 
   return isLoading;
 }

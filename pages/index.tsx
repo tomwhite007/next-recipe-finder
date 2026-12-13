@@ -243,6 +243,24 @@ export const getServerSideProps: GetServerSideProps<HomeProps> = async (
   };
 };
 
+interface SearchResultsSectionProps {
+  children: React.ReactNode;
+}
+
+function SearchResultsSection({ children }: SearchResultsSectionProps) {
+  const isRouteLoading = useIsRouteLoading();
+
+  return (
+    <section
+      aria-label="Search results"
+      aria-busy={isRouteLoading ? "true" : undefined}
+      className="min-w-0 flex-1"
+    >
+      {children}
+    </section>
+  );
+}
+
 /**
  * Recipe Finder homepage integrating the progressive GET search bar,
  * responsive filter sidebar, active filter badges, meal grid, and pagination.
@@ -269,7 +287,6 @@ export default function Home({
       initialCategories: selectedCategories,
       initialAreas: selectedAreas,
     });
-  const isRouteLoading = useIsRouteLoading();
 
   const pageTitle = buildPageTitle(searchQuery, hasActiveQuery, currentPage);
   const resultsSummaryText = formatResultsSummary(
@@ -323,11 +340,7 @@ export default function Home({
           />
         </div>
 
-        <section
-          aria-label="Search results"
-          aria-busy={isRouteLoading ? "true" : undefined}
-          className="min-w-0 flex-1"
-        >
+        <SearchResultsSection>
           <div
             role="status"
             aria-live="polite"
@@ -398,7 +411,7 @@ export default function Home({
               />
             </>
           )}
-        </section>
+        </SearchResultsSection>
       </div>
     </>
   );
