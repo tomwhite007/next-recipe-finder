@@ -1,0 +1,88 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+// 1×1 transparent PNG used to satisfy /_next/image requests completely offline.
+const PNG_1X1_BUFFER = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+export interface AuditRouteCase {
+  label: string;
+  path: string;
+  expectedStatus: number;
+}
+
+export const AXE_AUDIT_ROUTES: readonly AuditRouteCase[] = [
+  { label: "default homepage", path: "/", expectedStatus: 200 },
+  {
+    label: "filtered and paginated results",
+    path: "/?category=Chicken",
+    expectedStatus: 200,
+  },
+  {
+    label: "unmatched empty state",
+    path: "/?category=yyy&area=xxx",
+    expectedStatus: 200,
+  },
+  {
+    label: "valid recipe detail",
+    path: "/meals/52772",
+    expectedStatus: 200,
+  },
+  {
+    label: "404 recipe detail",
+    path: "/meals/5309988",
+    expectedStatus: 404,
+  },
+  {
+    label: "homepage upstream error",
+    path: "/?search=trigger-upstream-error",
+    expectedStatus: 200,
+  },
+  {
+    label: "detail 503 upstream error",
+    path: "/meals/9999999",
+    expectedStatus: 503,
+  },
+];
+
+export async function stubNextImages(page: Page): Promise<void> {
+  await page.route("**/_next/image*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "image/png",
+      body: PNG_1X1_BUFFER,
+    });
+  });
+}
+
+export async function expectAccessiblePage(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
+export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const noOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(noOverflow).toBe(true);
+}
+
+export function getFilterAside(page: Page): Locator {
+  return page.getByRole("complementary", { name: "Filter meals" });
+}
+
+export function getResultsRegion(page: Page): Locator {
+  return page.getByRole("region", { name: "Search results" });
+}
+
+export function getCategoryGroup(page: Page): Locator {
+  return page.getByRole("group", { name: "Category" });
+}
+
+export function getAreaGroup(page: Page): Locator {
+  return page.getByRole("group", { name: "Cuisine / Area" });
+}
