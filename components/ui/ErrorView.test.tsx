@@ -37,4 +37,21 @@ describe("ErrorView", () => {
       screen.getByRole("heading", { level: 1, name: "Something Went Wrong" }),
     ).toBeInTheDocument();
   });
+
+  it("supports custom backHref and backLabel props", () => {
+    render(
+      <ErrorView
+        statusCode={404}
+        title="Meal Not Found"
+        message="The meal could not be found."
+        backHref="/?search=chicken&page=2"
+        backLabel="Back to search results"
+      />,
+    );
+
+    const backLink = screen.getByRole("link", {
+      name: "Back to search results",
+    });
+    expect(backLink).toHaveAttribute("href", "/?search=chicken&page=2");
+  });
 });

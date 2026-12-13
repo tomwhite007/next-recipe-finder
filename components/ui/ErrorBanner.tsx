@@ -14,6 +14,10 @@ export interface ErrorBannerProps {
   retryHref?: string;
   /** Optional reset link target (e.g. `"/"` when an active query failed). */
   resetHref?: string;
+  /** Optional visible label for the reset link (defaults to `"Clear search and filters"`). */
+  resetLabel?: string;
+  /** Semantic heading level rendered for the banner title (defaults to `"h2"`). */
+  headingLevel?: "h1" | "h2";
 }
 
 /**
@@ -26,8 +30,15 @@ export default function ErrorBanner({
   message,
   retryHref = "/",
   resetHref,
+  resetLabel = "Clear search and filters",
+  headingLevel = "h2",
 }: ErrorBannerProps) {
   const router = useRouter();
+  const HeadingTag = headingLevel;
+  const headingClassName =
+    headingLevel === "h1"
+      ? "text-2xl font-bold text-red-900 mb-2"
+      : "text-lg font-semibold text-red-900 mb-2";
 
   const handleRetryClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -47,7 +58,7 @@ export default function ErrorBanner({
 
   return (
     <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-6">
-      <h2 className="text-lg font-semibold text-red-900 mb-2">{title}</h2>
+      <HeadingTag className={headingClassName}>{title}</HeadingTag>
       <p className="text-gray-800 text-sm sm:text-base leading-relaxed">
         {message}
       </p>
@@ -64,7 +75,7 @@ export default function ErrorBanner({
             href={resetHref}
             className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-lg bg-white hover:bg-gray-50 text-gray-800 text-sm font-medium border border-gray-300 transition-colors"
           >
-            Clear search and filters
+            {resetLabel}
           </Link>
         ) : null}
       </div>

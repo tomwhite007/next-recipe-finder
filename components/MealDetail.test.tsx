@@ -1,0 +1,193 @@
+import { render, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import MealDetail from "@/components/MealDetail";
+import type { MealDetailDto } from "@/lib/domain/meal";
+
+function makeMeal(overrides: Partial<MealDetailDto> = {}): MealDetailDto {
+  return {
+    id: "52772",
+    name: "Teriyaki Chicken Casserole",
+    category: "Chicken",
+    area: "Japanese",
+    thumbnail:
+      "https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg",
+    instructions: [
+      "Preheat oven to 350°F and lightly grease a baking dish.",
+      "Combine soy sauce, water, and brown sugar in a saucepan.",
+      "Bake the chicken in the sauce until cooked through.",
+    ],
+    ingredients: [
+      { ingredient: "Soy Sauce", measure: "3/4 cup" },
+      { ingredient: "Water", measure: "1/2 cup" },
+      { ingredient: "Garlic Powder", measure: "" },
+    ],
+    tags: ["Meat", "Casserole"],
+    youtubeUrl: "https://www.youtube.com/watch?v=4aZr5hZXP_s",
+    ...overrides,
+  };
+}
+
+describe("MealDetail", () => {
+  it("renders hero image, heading, metadata badges, tags, ingredients, ordered instructions, and YouTube link", () => {
+    const consoleErrorSpy = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        <MealDetail
+          meal={makeMeal()}
+          returnPath="/?search=chicken&category=Chicken&page=2"
+        />,
+      );
+
+      const backNav = screen.getByRole("navigation", {
+        name: "Back navigation",
+      });
+      expect(
+        within(backNav).getByRole("link", { name: "Back to search results" }),
+      ).toHaveAttribute("href", "/?search=chicken&category=Chicken&page=2");
+
+      expect(
+        screen.getByRole("heading", {
+          level: 1,
+          name: "Teriyaki Chicken Casserole",
+        }),
+      ).toBeInTheDocument();
+
+      const heroImage = screen.getByRole("img", {
+        name: "Teriyaki Chicken Casserole",
+      });
+      expect(heroImage).toHaveAttribute(
+        "sizes",
+        "(max-width: 1023px) 100vw, 896px",
+      );
+
+      const categoryText = screen.getByText("Chicken");
+      expect(categoryText).toHaveClass(
+        "bg-blue-100",
+        "text-blue-900",
+        "border",
+        "border-transparent",
+      );
+
+      const areaText = screen.getByText("Japanese");
+      expect(areaText).toHaveClass(
+        "bg-green-100",
+        "text-green-900",
+        "border",
+        "border-transparent",
+      );
+
+      const tagsList = screen.getByRole("list", { name: "Recipe tags" });
+      const tagItems = within(tagsList).getAllByRole("listitem");
+      expect(tagItems.map((item) => item.textContent)).toEqual([
+        "Meat",
+        "Casserole",
+      ]);
+
+      const ingredientsSection = screen.getByRole("region", {
+        name: "Ingredients",
+      });
+      const ingredientItems =
+        within(ingredientsSection).getAllByRole("listitem");
+      expect(ingredientItems).toHaveLength(3);
+      expect(ingredientItems[0]).toHaveTextContent("Soy Sauce");
+      expect(ingredientItems[0]).toHaveTextContent("3/4 cup");
+      expect(ingredientItems[2]).toHaveTextContent("Garlic Powder");
+      expect(ingredientItems[2].textContent?.trim()).toBe("Garlic Powder");
+
+      const instructionsSection = screen.getByRole("region", {
+        name: "Instructions",
+      });
+      const orderedList = instructionsSection.querySelector("ol");
+      expect(orderedList).not.toBeNull();
+      const stepItems = within(instructionsSection).getAllByRole("listitem");
+      expect(stepItems).toHaveLength(3);
+      expect(stepItems[0]).toHaveTextContent(
+        "Preheat oven to 350°F and lightly grease a baking dish.",
+      );
+
+      const videoSection = screen.getByRole("region", {
+        name: "Video Tutorial",
+      });
+      const youtubeLink = within(videoSection).getByRole("link", {
+        name: /^Watch on YouTube/,
+      });
+      expect(youtubeLink).toHaveAttribute(
+        "href",
+        "https://www.youtube.com/watch?v=4aZr5hZXP_s",
+      );
+      expect(youtubeLink).toHaveAttribute("target", "_blank");
+      expect(youtubeLink).toHaveAttribute("rel", "noopener noreferrer");
+
+      expect(container.querySelector("article")).toBeInTheDocument();
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it("uses Back to search label when returnPath is root /", () => {
+    render(<MealDetail meal={makeMeal()} returnPath="/" />);
+
+    expect(
+      screen.getByRole("link", { name: "Back to search" }),
+    ).toHaveAttribute("href", "/");
+  });
+
+  it("renders a paragraph rather than an ordered list for single-step instructions", () => {
+    render(
+      <MealDetail
+        meal={makeMeal({
+          instructions: ["Mix all ingredients together and serve chilled."],
+        })}
+        returnPath="/"
+      />,
+    );
+
+    const instructionsSection = screen.getByRole("region", {
+      name: "Instructions",
+    });
+    expect(instructionsSection.querySelector("ol")).toBeNull();
+    expect(
+      within(instructionsSection).getByText(
+        "Mix all ingredients together and serve chilled.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("renders accessible fallbacks and omits optional sections when fields are null or empty", () => {
+    const { container } = render(
+      <MealDetail
+        meal={makeMeal({
+          category: null,
+          area: null,
+          thumbnail: null,
+          tags: [],
+          ingredients: [],
+          instructions: [],
+          youtubeUrl: null,
+        })}
+        returnPath="/"
+      />,
+    );
+
+    expect(screen.getByText("No image available")).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.queryByText(/Category:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cuisine:/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Recipe tags" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("No ingredients listed for this recipe."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("No cooking instructions available for this recipe."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Video Tutorial" }),
+    ).not.toBeInTheDocument();
+  });
+});

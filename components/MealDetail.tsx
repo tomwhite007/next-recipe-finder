@@ -1,0 +1,183 @@
+import Image from "next/image";
+import Link from "next/link";
+import type { MealDetailDto } from "@/lib/domain/meal";
+
+/**
+ * Props for the {@link MealDetail} presentation component.
+ */
+export interface MealDetailProps {
+  /** Sanitised meal detail DTO serialised from `getServerSideProps`. */
+  meal: MealDetailDto;
+  /** Sanitised return URL (`"/"` or `"/?..."`) for progressive back navigation. */
+  returnPath: string;
+}
+
+/**
+ * Semantic recipe detail article displaying progressive back navigation, a
+ * `preload` hero image (or accessible fallback), metadata badges, structured
+ * ingredients, step-by-step instructions, and an optional YouTube tutorial link.
+ */
+export default function MealDetail({ meal, returnPath }: MealDetailProps) {
+  const hasPrimaryMetadata = meal.category !== null || meal.area !== null;
+  const backLabel =
+    returnPath === "/" ? "Back to search" : "Back to search results";
+
+  return (
+    <article className="max-w-4xl mx-auto space-y-6">
+      <nav aria-label="Back navigation">
+        <Link
+          href={returnPath}
+          className="inline-flex items-center gap-2 min-h-11 px-3 py-2 -ml-3 rounded-lg text-sm font-medium text-blue-700 hover:text-blue-800 hover:bg-blue-50 transition-colors"
+        >
+          <span aria-hidden="true">←</span>
+          {backLabel}
+        </Link>
+      </nav>
+
+      <header className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+        {meal.thumbnail !== null ? (
+          <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full bg-gray-100">
+            <Image
+              src={meal.thumbnail}
+              alt={meal.name}
+              fill
+              preload
+              sizes="(max-width: 1023px) 100vw, 896px"
+              className="object-cover"
+            />
+          </div>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="aspect-[16/10] sm:aspect-[16/9] w-full bg-gray-100 text-gray-600 flex items-center justify-center px-4 text-center text-sm font-medium"
+          >
+            No image available
+          </div>
+        )}
+
+        <div className="p-6">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 break-words">
+            {meal.name}
+          </h1>
+
+          {hasPrimaryMetadata ? (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {meal.category !== null ? (
+                <span className="bg-blue-100 text-blue-900 border border-transparent px-3 py-1 rounded text-sm font-medium">
+                  <span className="sr-only">Category: </span>
+                  {meal.category}
+                </span>
+              ) : null}
+              {meal.area !== null ? (
+                <span className="bg-green-100 text-green-900 border border-transparent px-3 py-1 rounded text-sm font-medium">
+                  <span className="sr-only">Cuisine: </span>
+                  {meal.area}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {meal.tags.length > 0 ? (
+            <ul
+              aria-label="Recipe tags"
+              className="mt-4 flex flex-wrap gap-2"
+            >
+              {meal.tags.map((tag) => (
+                <li
+                  key={tag}
+                  className="bg-gray-100 text-gray-800 border border-transparent px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-medium"
+                >
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </header>
+
+      <section
+        aria-labelledby="ingredients-heading"
+        className="bg-white rounded-lg border border-gray-200 shadow-sm p-6"
+      >
+        <h2
+          id="ingredients-heading"
+          className="text-xl font-semibold text-gray-900 mb-4"
+        >
+          Ingredients
+        </h2>
+        {meal.ingredients.length > 0 ? (
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
+            {meal.ingredients.map((item, index) => (
+              <li
+                key={`${item.ingredient}-${index}`}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-gray-100 pb-2 text-sm sm:text-base"
+              >
+                <span className="font-medium text-gray-900">
+                  {item.ingredient}
+                </span>
+                {item.measure.length > 0 ? (
+                  <span className="text-gray-700">{item.measure}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-gray-600">
+            No ingredients listed for this recipe.
+          </p>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="instructions-heading"
+        className="bg-white rounded-lg border border-gray-200 shadow-sm p-6"
+      >
+        <h2
+          id="instructions-heading"
+          className="text-xl font-semibold text-gray-900 mb-4"
+        >
+          Instructions
+        </h2>
+        {meal.instructions.length > 1 ? (
+          <ol className="space-y-4 list-decimal list-outside pl-5 text-gray-800 leading-relaxed">
+            {meal.instructions.map((step, index) => (
+              <li key={`${index}-${step.slice(0, 24)}`}>{step}</li>
+            ))}
+          </ol>
+        ) : meal.instructions.length === 1 ? (
+          <p className="text-gray-800 leading-relaxed">
+            {meal.instructions[0]}
+          </p>
+        ) : (
+          <p className="text-gray-600">
+            No cooking instructions available for this recipe.
+          </p>
+        )}
+      </section>
+
+      {meal.youtubeUrl !== null ? (
+        <section
+          aria-labelledby="video-heading"
+          className="bg-white rounded-lg border border-gray-200 shadow-sm p-6"
+        >
+          <h2
+            id="video-heading"
+            className="text-xl font-semibold text-gray-900 mb-3"
+          >
+            Video Tutorial
+          </h2>
+          <a
+            href={meal.youtubeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white font-medium border border-transparent transition-colors"
+          >
+            Watch on YouTube
+            <span className="sr-only"> (opens in a new tab)</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </section>
+      ) : null}
+    </article>
+  );
+}

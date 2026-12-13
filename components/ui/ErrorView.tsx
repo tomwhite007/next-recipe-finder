@@ -10,16 +10,23 @@ export interface ErrorViewProps {
   title: string;
   /** User-friendly explanation without technical stack details. */
   message: string;
+  /** Optional back link target URL (defaults to `"/"`). */
+  backHref?: string;
+  /** Optional visible label for the back link (defaults to `"Back to Home"`). */
+  backLabel?: string;
 }
 
 /**
- * Shared light-only error card used by the custom `404` and `_error` pages,
- * providing a progressive `<Link>` back to the homepage without requiring JS.
+ * Shared light-only error card used by the custom `404`, `_error`, and
+ * `/meals/[id]` not-found pages, providing a progressive `<Link>` back to the
+ * homepage or preserved search results without requiring JS.
  */
 export default function ErrorView({
   statusCode,
   title,
   message,
+  backHref = "/",
+  backLabel = "Back to Home",
 }: ErrorViewProps) {
   return (
     <section
@@ -39,10 +46,10 @@ export default function ErrorView({
       </h1>
       <p className="text-gray-700 mb-6 leading-relaxed">{message}</p>
       <Link
-        href="/"
+        href={backHref}
         className="inline-flex items-center justify-center min-h-11 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium border border-transparent transition-colors"
       >
-        Back to Home
+        {backLabel}
       </Link>
     </section>
   );

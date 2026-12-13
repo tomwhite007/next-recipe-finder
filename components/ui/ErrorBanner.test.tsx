@@ -69,4 +69,26 @@ describe("ErrorBanner", () => {
       screen.getByRole("link", { name: "Clear search and filters" }),
     ).toHaveAttribute("href", "/");
   });
+
+  it("supports headingLevel h1 and custom resetLabel props", () => {
+    render(
+      <ErrorBanner
+        headingLevel="h1"
+        title="Unable to load recipe"
+        message="We could not load this recipe right now."
+        retryHref="/meals/52772?from=%2F%3Fsearch%3Dchicken"
+        resetHref="/?search=chicken"
+        resetLabel="Back to search results"
+      />,
+    );
+
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: "Unable to load recipe",
+    });
+    expect(heading).toHaveClass("text-2xl", "font-bold");
+    expect(
+      screen.getByRole("link", { name: "Back to search results" }),
+    ).toHaveAttribute("href", "/?search=chicken");
+  });
 });
