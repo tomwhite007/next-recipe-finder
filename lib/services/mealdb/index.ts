@@ -87,6 +87,8 @@ export interface MealDbService {
   invalidateMeal(id: unknown): boolean;
 }
 
+// Canonicalise requested filters case-insensitively against cached allowlists
+// and drop unrecognised values before fanning out upstream HTTP calls.
 function canonicaliseAgainstAllowlist(
   requested: readonly string[],
   allowlist: readonly string[],
@@ -124,6 +126,8 @@ function canonicaliseAgainstAllowlist(
   return canonical;
 }
 
+// Translate canonical `strArea` demonyms into mapped `strCountry` targets
+// for `filter.php?a=`, falling back to the area name when unmapped.
 function resolveAreaQueryTargets(
   appliedAreas: readonly string[],
   countriesByArea: Record<string, string[]>,
@@ -294,6 +298,8 @@ export function createMealDbService(
     const { appliedCategories, appliedAreas, countriesByArea } =
       filterResolution.data;
 
+    // Short-circuit immediately when any requested filter group has zero valid
+    // allowlist matches so invalid/mixed filters never trigger needless HTTP calls.
     if (
       (requestedCategories.length > 0 && appliedCategories.length === 0) ||
       (requestedAreas.length > 0 && appliedAreas.length === 0)
@@ -310,6 +316,8 @@ export function createMealDbService(
 
     const areaTargets = resolveAreaQueryTargets(appliedAreas, countriesByArea);
 
+    // Path 1 (ADR-004): fetch search.php once and filter in memory against both
+    // canonical demonyms and resolved country targets without N+1 detail calls.
     if (search.length > 0) {
       const searchResult = await toServiceResult("search.php", () =>
         getCache().getOrSet(
@@ -349,6 +357,8 @@ export function createMealDbService(
       };
     }
 
+    // Path 2 (ADR-004): fan out parallel filter.php calls, union within each
+    // filter type (OR), and intersect across category/area groups (AND).
     const [categoryResults, areaResults] = await Promise.all([
       Promise.all(
         appliedCategories.map((category) =>
@@ -413,6 +423,7 @@ export function createMealDbService(
           ),
         {
           ttlMs: QUERY_TTL_MS,
+          // Avoid negative-caching transient not-found or invalid-ID responses.
           shouldCache: (entry) => entry.status === "found",
         },
       ),

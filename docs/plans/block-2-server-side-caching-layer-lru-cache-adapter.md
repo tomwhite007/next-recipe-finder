@@ -1,6 +1,6 @@
 # Block 2: Server-Side Caching Layer (`lru-cache` Adapter Simulating Redis)
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 2, refined by ADR-005)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 2, refined by ADR-005)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes), [ADR-005](../DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis))  
 **Requirements Covered:** `REQUIREMENTS.md` 6.1–6.3, 8.1 (caching tests), General Must Haves (TypeScript)  
 **Suggested Commit:** `feat(cache): add lru-cache server adapter with TTL and invalidation`

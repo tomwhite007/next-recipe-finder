@@ -75,10 +75,12 @@ export function getSafeReturnPath(
     return "/";
   }
 
+  // Reject protocol-relative (//), backslash (/\), and non-root paths to prevent open redirects.
   if (!raw.startsWith("/?")) {
     return "/";
   }
 
+  // Strip fragments and re-canonicalise query parameters via parseSearchParams + buildFilterUrl.
   const hashIndex = raw.indexOf("#");
   const queryString = hashIndex === -1 ? raw.slice(2) : raw.slice(2, hashIndex);
   const searchParams = new URLSearchParams(queryString);

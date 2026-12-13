@@ -1,6 +1,6 @@
 # Block 4: Layout Shell, A11y Foundation, Error Pages & Route Loading State
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 4)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 4)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-001](../DECISIONS.md#adr-001-standardise-on-a-light-only-palette), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes))  
 **Requirements Covered:** `REQUIREMENTS.md` 3.3, 5.7, 7.1, General Must Haves (TypeScript, progressive enhancement, clean structure), Bonus Points (WCAG 2.2 AA accessibility, semantic HTML, graceful JS enhancements)  
 **Suggested Commit:** `feat(layout): add accessible app shell, error pages, and route loading indicator`

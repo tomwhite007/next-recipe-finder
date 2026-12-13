@@ -9,11 +9,13 @@ const PUBLIC_CACHE_HEADERS: Record<
   PublicCacheTier,
   { cacheControl: string; netlifyCdn: string }
 > = {
+  // Low-cardinality landing page: 1h edge cache with 24h stale-while-revalidate.
   default: {
     cacheControl: "public, s-maxage=3600, stale-while-revalidate=86400",
     netlifyCdn:
       "public, durable, s-maxage=3600, stale-while-revalidate=86400",
   },
+  // High-cardinality queries and meal details: 60s edge cache with 5m SWR.
   active: {
     cacheControl: "public, s-maxage=60, stale-while-revalidate=300",
     netlifyCdn: "public, durable, s-maxage=60, stale-while-revalidate=300",

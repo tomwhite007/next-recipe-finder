@@ -1,3 +1,8 @@
+/**
+ * Zero-dependency deterministic HTTP stub for TheMealDB API used by offline
+ * Playwright end-to-end tests. Simulates migrated demonym resolution,
+ * transient/permanent upstream failures, and delayed search responses.
+ */
 import http from "node:http";
 import {
   AREAS,

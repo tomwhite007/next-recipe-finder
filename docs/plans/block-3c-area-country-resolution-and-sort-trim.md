@@ -1,6 +1,6 @@
 # Block 3c: `strArea` / `strCountry` Resolution & Trimmed Meal-Name Sorting
 
-**Source Plan:** Follow-up backfill to Blocks 1 and 3 (`tmp/Assessment-Plan.md` *TheMealDB API Quirks*, [`docs/themealdb-api-contract.md`](../themealdb-api-contract.md))  
+**Source Plan:** Follow-up backfill to Blocks 1 and 3 (`docs/Assessment-Plan.md` *TheMealDB API Quirks*, [`docs/themealdb-api-contract.md`](../themealdb-api-contract.md))  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-004](../DECISIONS.md#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication), [ADR-005](../DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis))  
 **Requirements Covered:** `REQUIREMENTS.md` 2.1–2.5, 3.2, 5.3, 8.1, General Must Haves (TypeScript)  
 **Suggested Commit:** `fix(api): resolve strArea to strCountry for live area filters and trim meal names when sorting`
@@ -18,14 +18,14 @@ Fix two real upstream quirks discovered during extended live TheMealDB probing:
 
 ## Scope & Non-Goals
 
-- **In scope:** Updating `docs/themealdb-api-contract.md`, `docs/DECISIONS.md` (ADR-004), `tmp/Assessment-Plan.md`, `types/meal.ts`, `lib/domain/meal.ts`, `lib/domain/filters.ts`, `lib/services/mealdb.ts`, and their co-located offline unit tests (`*.test.ts`).
+- **In scope:** Updating `docs/themealdb-api-contract.md`, `docs/DECISIONS.md` (ADR-004), `docs/Assessment-Plan.md`, `types/meal.ts`, `lib/domain/meal.ts`, `lib/domain/filters.ts`, `lib/services/mealdb.ts`, and their co-located offline unit tests (`*.test.ts`).
 - **Out of scope:** Changing user-facing URL parameters to country names (Option B), UI/page components (Blocks 4–7), or live network calls in Jest tests.
 
 ---
 
 ## Ordered Implementation Steps
 
-1. **Update living documentation & ADR-004:** Record verified `filter.php?a=` demonym-vs-country probe results in `docs/themealdb-api-contract.md`, add an honest live-contract update note to ADR-004 in `docs/DECISIONS.md`, update `TheMealDB API Quirks` and Block 1/3/5–8 notes in `tmp/Assessment-Plan.md`, and add a follow-up cross-reference note to `block-1` and `block-3`.
+1. **Update living documentation & ADR-004:** Record verified `filter.php?a=` demonym-vs-country probe results in `docs/themealdb-api-contract.md`, add an honest live-contract update note to ADR-004 in `docs/DECISIONS.md`, update `TheMealDB API Quirks` and Block 1/3/5–8 notes in `docs/Assessment-Plan.md`, and add a follow-up cross-reference note to `block-1` and `block-3`.
 2. **Update `types/meal.ts` & domain helpers (`lib/domain/meal.ts`, `lib/domain/filters.ts`):**
    - Add optional `strCountry?: string | null` to `Meal` and `strArea?: string | null` / `strCountry?: string | null` to `MealSummary`.
    - Fall back to `strCountry` when `strArea` is `null`/blank in `toMealCardDto` and `toMealDetailDto`.

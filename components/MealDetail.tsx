@@ -34,6 +34,7 @@ export default function MealDetail({ meal, returnPath }: MealDetailProps) {
         </Link>
       </nav>
 
+      {/* Side-by-side 1:1 header sized to TheMealDB's 700×700 image ceiling (ADR-006). */}
       <header className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden grid grid-cols-1 sm:grid-cols-[18rem_minmax(0,1fr)] md:grid-cols-[22rem_minmax(0,1fr)]">
         {meal.thumbnail !== null ? (
           <div className="relative aspect-square w-full max-h-96 sm:max-h-none sm:aspect-auto sm:min-h-[18rem] md:min-h-[22rem] bg-gray-100">
@@ -139,6 +140,7 @@ export default function MealDetail({ meal, returnPath }: MealDetailProps) {
         >
           Instructions
         </h2>
+        {/* Render an ordered list only for multi-step instructions; keep single-block copy as a paragraph. */}
         {meal.instructions.length > 1 ? (
           <ol className="space-y-4 list-decimal list-outside pl-5 text-gray-800 leading-relaxed">
             {meal.instructions.map((step, index) => (

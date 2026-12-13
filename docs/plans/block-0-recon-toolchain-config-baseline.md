@@ -1,6 +1,6 @@
 # Block 0: Recon, Toolchain & Config Baseline
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 0)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 0)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-001](../DECISIONS.md#adr-001-standardise-on-a-light-only-palette), [ADR-002](../DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes))  
 **Suggested Commit:** `chore: configure next image domains, health route, and baseline scripts`
 
@@ -14,7 +14,7 @@ Verify the live reference UX, resolve runtime and styling configuration blockers
 
 ## Already Completed
 
-- **Live reference app findings & ADRs:** Documented in `tmp/Assessment-Plan.md` and `docs/DECISIONS.md` (ADR-001 light-only palette, ADR-002 unified `GET` form, ADR-003 hybrid test placement).
+- **Live reference app findings & ADRs:** Documented in `docs/Assessment-Plan.md` and `docs/DECISIONS.md` (ADR-001 light-only palette, ADR-002 unified `GET` form, ADR-003 hybrid test placement).
 - **Toolchain bootstrap:** Dependencies installed honouring `.npmrc` (`save-exact=true`) and baseline checks verified.
 - **`zod` installation:** Deferred to **Block 1** so Block 0 introduces zero unused dependencies.
 

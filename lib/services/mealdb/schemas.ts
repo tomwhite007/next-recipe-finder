@@ -22,6 +22,8 @@ const nullableStringToNull = z
   .nullish()
   .transform((value) => value ?? null);
 
+// Use looseObject to inspect dynamic strIngredient1..N / strMeasure1..N keys
+// whilst stripping unneeded undocumented upstream fields before caching.
 const mealSchema = z
   .looseObject({
     idMeal: z.string().trim().min(1),
@@ -83,6 +85,8 @@ const mealSchema = z
     return meal;
   });
 
+// Lean schema for search.php: list views only need card fields plus filter
+// attributes, avoiding validating and caching 40+ ingredient/measure slots per meal.
 const searchMealSchema = z.object({
   idMeal: z.string().trim().min(1),
   strMeal: z.string(),
@@ -159,6 +163,11 @@ export function parseCategoryListPayload(payload: unknown): string[] {
   ).sort((a, b) => a.localeCompare(b, "en-GB", { sensitivity: "base" }));
 }
 
+/**
+ * Extracts canonical `strArea` demonyms alongside a `strArea -> strCountry[]`
+ * lookup map so migrated cuisines and multi-country demonyms (e.g. Channel
+ * Islander) still match upstream `filter.php?a=` queries.
+ */
 export function parseAreaMetadataPayload(payload: unknown): AreaMetadata {
   const items = parseMealsArray(payload, areaItemSchema, "strArea list");
   const seenAreas = new Set<string>();
@@ -221,6 +230,10 @@ export function parseSearchMealListPayload(payload: unknown): SearchMeal[] {
   return parseMealsArray(payload, searchMealSchema, "search response");
 }
 
+/**
+ * Parses `lookup.php` payloads, distinguishing TheMealDB's HTTP 200 string
+ * `"Invalid ID"` envelope from `null` (not found) and full meal records.
+ */
 export function parseMealLookupPayload(payload: unknown): MealLookupCacheEntry {
   const meals = extractMealsField(payload);
   if (typeof meals === "string") {

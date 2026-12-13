@@ -7,13 +7,13 @@
 
 ## 1. Executive Summary & Scorecard
 
-**Overall Verdict:** Exceptionally strong Lead-level technical assessment submission. Core requirements, progressive enhancement without JavaScript, strict TypeScript (`strict: true`, zero `any`), WCAG 2.2 AA semantics, and empirical TheMealDB API contract resilience are all well executed.
+**Overall Verdict:** Strong, well-engineered technical assessment submission. Core requirements, progressive enhancement without JavaScript, strict TypeScript (`strict: true`, zero `any`), WCAG 2.2 AA semantics, and empirical TheMealDB API contract resilience are all well executed.
 
 The highest-ROI improvements before final submission are:
 - [x] 1. **Fixing two subtle correctness/performance defects:** removing the cold-cache `countriesByArea` fallback hazard in [`lib/services/mealdb/`](../lib/services/mealdb/index.ts) and updating the stale `sizes` attribute in [`components/MealCard.tsx`](../components/MealCard.tsx#L102).
 - [x] 2. **Trimming over-engineered boilerplate:** deduplicating and modularising [`lib/services/mealdb/`](../lib/services/mealdb/index.ts) (split from `1,047` lines) and [`lib/services/mealdb/index.test.ts`](../lib/services/mealdb/index.test.ts), slimming [`pages/index.tsx`](../pages/index.tsx), and removing dead/speculative branches in [`lib/utils.ts`](../lib/utils.ts#L67-L99) and [`lib/domain/meal.ts`](../lib/domain/meal.ts#L161-L208).
 - [x] 3. **Tightening MaPS operational and security parity:** adding baseline HTTP security headers in [`next.config.ts`](../next.config.ts), adding PII-safe structured server error logging, and pinning Node 22 LTS runtime parity.
-- [ ] 4. **Completing pre-submission hygiene:** replacing the starter [`README.md`](../README.md), removing tracked internal plan files under `docs/plans/`, and stripping internal `"Block N"` references and stale figures from [`docs/DECISIONS.md`](./DECISIONS.md) and [`docs/themealdb-api-contract.md`](./themealdb-api-contract.md).
+- [ ] 4. **Completing pre-submission hygiene:** replacing the starter [`README.md`](../README.md), keeping [`docs/Assessment-Plan.md`](./Assessment-Plan.md) and `docs/plans/` cleanly self-contained (with paths updated to `docs/Assessment-Plan.md` and zero `tmp/` references), and cleaning internal `"Block N"` phrasing and stale figures in [`docs/DECISIONS.md`](./DECISIONS.md) and [`docs/themealdb-api-contract.md`](./themealdb-api-contract.md).
 
 | Dimension | Rating | Summary |
 | --- | --- | --- |
@@ -56,15 +56,15 @@ The highest-ROI improvements before final submission are:
 - **Observation / Why it matters:** `pages/index.tsx` renders `grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3` inside a `max-w-7xl` container alongside a `lg:w-64 xl:w-72` sidebar, yet `MealCard.tsx` still declares `sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"`. At `md` (`768–1023px`) cards occupy ~`33vw` (not `50vw`), and on wide `xl+` viewports (`1920px–2560px`) cards are capped at ~`300px` rather than `33vw`, causing `<Image>` to request oversized candidates.
 - [x] **Suggested improvement:** Update `sizes` on `MealCard` to match the real layout breakpoints and `max-w-7xl` ceiling (e.g. `"(max-width: 639px) 100vw, (max-width: 767px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 38vw, 310px"`), and update the assertion in `components/MealCard.test.tsx`.
 
-#### H3 — Pre-submission documentation gaps, tracked internal plans, and stale ADR claims
+#### H3 — Pre-submission documentation gaps, plan hygiene, and stale ADR claims
 - **Tags:** `[Submission Hygiene]` `[MaPS Alignment]`
-- **Locations:** [`README.md`](../README.md), [`docs/DECISIONS.md`](../docs/DECISIONS.md#L64), [`docs/DECISIONS.md`](../docs/DECISIONS.md#L95-L115), [`docs/DECISIONS.md`](../docs/DECISIONS.md#L149), [`docs/themealdb-api-contract.md`](../docs/themealdb-api-contract.md#L60-L62), `docs/plans/`, `.agents/`
+- **Locations:** [`README.md`](../README.md), [`docs/Assessment-Plan.md`](./Assessment-Plan.md), [`docs/DECISIONS.md`](./DECISIONS.md#L64), [`docs/DECISIONS.md`](./DECISIONS.md#L95-L115), [`docs/DECISIONS.md`](./DECISIONS.md#L149), [`docs/themealdb-api-contract.md`](./themealdb-api-contract.md#L60-L62), `docs/plans/`, `.agents/`
 - **Observation / Why it matters:**
   1. [`README.md`](../README.md) is still the untouched starter template and does not document the implemented architecture, caching trade-offs, testing, or production-hardening notes.
-  2. Fifteen internal block plans (`docs/plans/block-*.md`, which reference `tmp/Assessment-Plan.md`) and `.agents/rules/` are tracked in git.
-  3. Internal work-block labels leak into public docs: [`docs/DECISIONS.md`](../docs/DECISIONS.md#L64) (`Block 8`, `Post-Block 3b/3c`, `Block 3c`, `Blocks 6–7`) and [`docs/themealdb-api-contract.md`](../docs/themealdb-api-contract.md#L60-L62) (`Block 3c — Option A`, `Block 3c`).
-  4. Two factual drifts in [`docs/DECISIONS.md`](../docs/DECISIONS.md): line 115 states `lib/cache/serverCache.ts` is `~70–90 lines` (it is `208` lines), and line 149 states `~43 checkboxes` (live TheMealDB serves `14` categories + `191` unique areas = `205` checkboxes).
-- [ ] **Suggested improvement:** Write the Lead-grade `README.md`, remove `docs/plans/` before public submission (and decide intentionally whether `.agents/` stays), remove `Block N` / `Option A` phrasing from `docs/DECISIONS.md` and `docs/themealdb-api-contract.md`, and correct the two stale figures in `docs/DECISIONS.md`.
+  2. `Assessment-Plan.md` has been promoted to [`docs/Assessment-Plan.md`](./Assessment-Plan.md) and `docs/plans/block-*.md` are intentionally retained as public checked-in planning records (with paths updated to `docs/Assessment-Plan.md` and zero `tmp/` references), alongside `.agents/rules/`.
+  3. Internal work-block labels leak into public architectural docs: [`docs/DECISIONS.md`](./DECISIONS.md#L64) (`Block 8`, `Post-Block 3b/3c`, `Block 3c`, `Blocks 6–7`) and [`docs/themealdb-api-contract.md`](./themealdb-api-contract.md#L60-L62) (`Block 3c — Option A`, `Block 3c`).
+  4. Two factual drifts in [`docs/DECISIONS.md`](./DECISIONS.md): line 115 states `lib/cache/serverCache.ts` is `~70–90 lines` (it is `208` lines), and line 149 states `~43 checkboxes` (live TheMealDB serves `14` categories + `191` unique areas = `205` checkboxes).
+- [ ] **Suggested improvement:** Write the comprehensive `README.md`, confirm zero `tmp/` references or credentials remain across `docs/Assessment-Plan.md`, `docs/plans/`, and the rest of `docs/`, remove `Block N` / `Option A` phrasing from `docs/DECISIONS.md` and `docs/themealdb-api-contract.md`, and correct the two stale figures in `docs/DECISIONS.md`.
 
 #### H4 — Missing baseline HTTP security headers
 - **Tags:** `[Security / Ops]` `[MaPS Alignment]`
@@ -174,7 +174,7 @@ The highest-ROI improvements before final submission are:
 | **API Routes & Caching** | Explicit `405` + `Allow`, `/api/health*`, `Netlify-CDN-Cache-Control`, bounded server cache (`cacheConfig.ts`). | **Aligned** | `pages/api/health.ts`, `ServerCache`, and `Cache-Control` + `Netlify-CDN-Cache-Control` match cleanly; extract shared header helper (M2). |
 | **Accessibility (WCAG 2.2 AA)** | Skip link, single `<h1>`, `:focus-visible` outlines, `role="status"` live regions, dual-mode `@axe-core/playwright` (`wcag22aa`). | **Exceeds baseline** | Fixes legacy `maps-apps` issues (`outline-none`, `<div>` inside `<ul>`); runs dual-mode `wcag22aa` Playwright audits + `320px` reflow. |
 | **Test Placement & Mocking** | Never put `*.test.*` in `pages/`; use `tests/api/` + co-located unit tests; role/label RTL queries; node boundary mocks. | **Aligned** | Matches `travel-insurance-directory` (`tests/pages/`, `tests/api/`, co-located units) with `getByRole`/`getByLabelText`. |
-| **Security, Ops & Runtime** | Security/CSP headers, PII-safe logging, Prettier/ESLint hygiene, Node 22 LTS (`.nvmrc`). | **Partial gap** | Add security headers in `next.config.ts` (H4), PII-safe error logs (M5), `.nvmrc` `22` (M7), and Lead `README.md` (H3). |
+| **Security, Ops & Runtime** | Security/CSP headers, PII-safe logging, Prettier/ESLint hygiene, Node 22 LTS (`.nvmrc`). | **Partial gap** | Add security headers in `next.config.ts` (H4), PII-safe error logs (M5), `.nvmrc` `22` (M7), and comprehensive `README.md` (H3). |
 
 ### MaPS Legacy / Monorepo Patterns Rightly Excluded
 Reviewers should recognise that omitting these `maps-apps` patterns is **intentional and correct** for a standalone Next.js 16 assessment:
@@ -201,6 +201,6 @@ Reviewers should recognise that omitting these `maps-apps` patterns is **intenti
    - [ ] Add the `FilterPanel` uncheck test, shared toggle helper, and error rollback (**M3**).
    - [x] Align `/` vs `/meals/[id]` error status codes and add PII-safe server error logging (**M5**).
 3. **Final Pre-Submission Gate:**
-   - [ ] Replace `README.md` with the Lead-grade guide, remove `docs/plans/`, and scrub internal `"Block N"` labels and stale figures in `docs/DECISIONS.md` and `docs/themealdb-api-contract.md` (**H3**).
+   - [ ] Replace `README.md` with the comprehensive engineering guide, verify zero `tmp/` references or credentials in `docs/Assessment-Plan.md` and `docs/plans/`, and scrub internal `"Block N"` labels and stale figures in `docs/DECISIONS.md` and `docs/themealdb-api-contract.md` (**H3**).
    - [ ] Apply optional copy/a11y polish (**L1**, **L3**).
    - [ ] Run the full verification gate under Node 22 LTS: `npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e`. *(Note: `lint`, `typecheck`, and `test:coverage` verified passing on Node `v22.24.0`; `npm run build` and `npm run test:e2e` still require a non-restricted environment without Turbopack `127.0.0.1` `EPERM`.)*

@@ -44,6 +44,8 @@ function nullableTrimmed(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+// Scan dynamic 1..N keys numerically rather than assuming fixed 1..20 bounds,
+// normalising blank, null, and whitespace-only measure slots.
 function parseIngredients(meal: Meal): Ingredient[] {
   const indices: number[] = [];
 
@@ -84,6 +86,8 @@ function parseTags(rawTags: string | null | undefined): string[] {
   return dedupeStringsCaseInsensitive(rawTags.split(","));
 }
 
+// Strip standalone step headings and leading numbering so semantic <ol>
+// rendering never produces duplicate step prefixes.
 function parseInstructions(
   rawInstructions: string | null | undefined,
 ): string[] {
@@ -113,6 +117,7 @@ function parseInstructions(
   return steps;
 }
 
+// Enforce HTTPS and allowlisted YouTube hosts to block unsafe schemes.
 function safeYoutubeUrl(rawUrl: string | null | undefined): string | null {
   const trimmed = nullableTrimmed(rawUrl);
   if (trimmed === null) {
@@ -141,6 +146,8 @@ function safeYoutubeUrl(rawUrl: string | null | undefined): string | null {
   return parsed.toString();
 }
 
+// Enforce HTTPS, the www.themealdb.com/images/ prefix aligned with next.config.ts,
+// and path-traversal checks on upstream thumbnail URLs.
 function safeMealThumbUrl(rawUrl: string | null | undefined): string | null {
   const trimmed = nullableTrimmed(rawUrl);
   if (trimmed === null) {
@@ -205,6 +212,7 @@ export function parseMealId(raw: unknown): string | null {
 export function toMealCardDto(
   meal: Meal | MealSummary | SearchMeal,
 ): MealCardDto {
+  // Fall back to strCountry on migrated upstream records where strArea is null.
   const area =
     ("strArea" in meal ? nullableTrimmed(meal.strArea) : null) ??
     ("strCountry" in meal ? nullableTrimmed(meal.strCountry) : null);
@@ -226,6 +234,7 @@ export function toMealDetailDto(meal: Meal): MealDetailDto {
     id: meal.idMeal,
     name: meal.strMeal.trim(),
     category: nullableTrimmed(meal.strCategory),
+    // Fall back to strCountry on migrated upstream records where strArea is null.
     area: nullableTrimmed(meal.strArea) ?? nullableTrimmed(meal.strCountry),
     thumbnail: safeMealThumbUrl(meal.strMealThumb),
     instructions: parseInstructions(meal.strInstructions),

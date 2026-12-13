@@ -38,6 +38,8 @@ export default function SearchBar({
   const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
   const [draftSearch, setDraftSearch] = useState(searchQuery);
 
+  // Re-synchronise draft input during render when committed SSR props change,
+  // avoiding useEffect cascade renders on URL navigation.
   if (searchQuery !== prevSearchQuery) {
     setPrevSearchQuery(searchQuery);
     setDraftSearch(searchQuery);
@@ -46,6 +48,7 @@ export default function SearchBar({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
+    // Collect external form={formId} checkboxes via native FormData (ADR-002 / ADR-007).
     const formData = new FormData(event.currentTarget);
     const categories = formData
       .getAll("category")

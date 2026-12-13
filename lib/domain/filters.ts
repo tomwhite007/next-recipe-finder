@@ -16,6 +16,7 @@ export interface CombineMealListsOptions<T> {
   areaLists: readonly (readonly T[])[];
 }
 
+// Scoped idMeal deduplication preserving first-seen order for set union/intersection (ADR-004).
 function unionMealLists<T extends Pick<MealSummary, "idMeal">>(
   lists: readonly (readonly T[])[],
 ): T[] {
@@ -111,6 +112,7 @@ export function filterMeals<
     const matchesCategory =
       categorySet.size === 0 ||
       (mealCategory.length > 0 && categorySet.has(mealCategory));
+    // Match both strArea and strCountry to support partially migrated cuisines.
     const matchesArea =
       areaSet.size === 0 ||
       (mealArea.length > 0 && areaSet.has(mealArea)) ||
@@ -128,6 +130,7 @@ export function sortMealsByName<
   T extends Pick<MealSummary, "idMeal" | "strMeal">,
 >(meals: readonly T[]): T[] {
   return [...meals].sort((a, b) => {
+    // Trim names so upstream entries with leading spaces do not sort ahead of "A...".
     const nameOrder = a.strMeal
       .trim()
       .localeCompare(b.strMeal.trim(), "en-GB", {

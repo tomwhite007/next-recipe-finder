@@ -1,6 +1,6 @@
 # Block 8: E2E, No-JS & Automated Accessibility Verification
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 8)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 8)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-001](../DECISIONS.md#adr-001-standardise-on-a-light-only-palette), [ADR-002](../DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes), [ADR-004](../DECISIONS.md#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication), [ADR-005](../DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis))  
 **Requirements Covered:** `REQUIREMENTS.md` 1.2, 2.2, 4.4, 7.1, 7.2, 8.1, General Must Haves (progressive enhancement without JavaScript, `getServerSideProps` SSR, strict TypeScript), Bonus Points (WCAG 2.2 AA accessibility, ARIA/landmarks, keyboard & reflow ergonomics, graceful JS enhancements)  
 **Suggested Commit:** `test(e2e): add Playwright user flows, no-JS checks, and axe-core audits`
@@ -38,7 +38,7 @@ Prove real-browser end-to-end behaviour, progressive enhancement with JavaScript
   - Creating `e2e/recipe-finder.spec.ts` covering JS-enabled user journeys, `javaScriptEnabled: false` progressive enhancement (including cross-element ADR-002 form submission from both `"Search"` and `<noscript>` `"Apply Filters"`), `320px` mobile reflow + native `<summary>` toggle, and `@axe-core/playwright` WCAG 2.2 AA audits in both JS-enabled and JS-disabled modes.
   - Fixing any genuine WCAG 2.2 AA violation surfaced by `@axe-core/playwright` directly in application code (never suppressing axe rules).
 - **Out of scope:**
-  - Lead-grade `README.md` documentation pass and manual keyboard/zoom/screen-reader audit (Block 7b).
+  - Comprehensive `README.md` documentation pass and manual keyboard/zoom/screen-reader audit (Block 7b).
   - Netlify deployment configuration (`netlify.toml`), CDN security headers, and GitHub Actions CI workflow (Block 9).
   - Cross-browser Firefox/WebKit matrix (keep Chromium-only to match time-boxed Stretch Priority 1).
   - Adding test-only branching or routes inside `pages/` or `lib/` (the application talks to the stub exclusively via `MEALDB_API_BASE_URL`).

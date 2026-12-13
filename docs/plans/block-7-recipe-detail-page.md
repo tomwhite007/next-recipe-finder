@@ -1,6 +1,6 @@
 # Block 7: Recipe Detail Page (`/meals/[id]`)
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 7)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 7)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-001](../DECISIONS.md#adr-001-standardise-on-a-light-only-palette), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes), [ADR-005](../DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis))  
 **Requirements Covered:** `REQUIREMENTS.md` 5.1–5.7, 6.1–6.3 (HTTP/CDN and service caching), 7.1–7.2, 8.1 (component and SSR page tests), General Must Haves (TypeScript, `getServerSideProps` SSR, progressive enhancement, clean structure), Bonus Points (WCAG 2.2 AA accessibility, semantic HTML, graceful JS enhancements)  
 **Suggested Commit:** `feat(detail): add SSR recipe detail page with ingredients, instructions, and error handling`
@@ -39,7 +39,7 @@ Build the SSR recipe detail route at `pages/meals/[id].tsx` backed by a focused 
   - Completing a quick manual visual/no-JS check of `/meals/[id]` across desktop (`lg+`) and mobile (`320px`) viewports (valid meal, missing optional fields, invalid/non-existent IDs, and back link state preservation).
   - Zero new npm dependencies.
 - **Out of scope:**
-  - Lead-grade `README.md` documentation pass and full site-wide manual accessibility audit (Block 7b).
+  - Comprehensive `README.md` documentation pass and full site-wide manual accessibility audit (Block 7b).
   - Playwright E2E, `javaScriptEnabled: false` automated checks, and `@axe-core/playwright` audits (Block 8).
   - Netlify deployment config (`netlify.toml`) and optional CI workflow (Block 9).
 

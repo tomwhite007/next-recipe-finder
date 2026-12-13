@@ -193,6 +193,8 @@ interface SearchResultsSectionProps {
   children: React.ReactNode;
 }
 
+// Isolates RouteLoadingContext consumption so route transitions only toggle
+// aria-busy on the results landmark without re-rendering the full page.
 function SearchResultsSection({ children }: SearchResultsSectionProps) {
   const isRouteLoading = useIsRouteLoading();
 
@@ -279,6 +281,7 @@ export default function Home({
         </div>
 
         <SearchResultsSection>
+          {/* Permanently mounted live region so screen readers observe async count updates. */}
           <div
             role="status"
             aria-live="polite"

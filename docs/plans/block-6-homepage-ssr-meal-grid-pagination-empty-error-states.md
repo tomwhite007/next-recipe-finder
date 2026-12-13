@@ -1,6 +1,6 @@
 # Block 6: Homepage SSR, Meal Grid, Pagination & Empty/Error States
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 6)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 6)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-001](../DECISIONS.md#adr-001-standardise-on-a-light-only-palette), [ADR-002](../DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes), [ADR-004](../DECISIONS.md#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication), [ADR-005](../DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis))  
 **Requirements Covered:** `REQUIREMENTS.md` 1.1–1.5, 2.1–2.6, 3.1–3.4, 4.1–4.7, 6.1–6.3 (HTTP/CDN and service caching), 7.1, 8.1 (component and SSR page tests), General Must Haves (TypeScript, `getServerSideProps` SSR, progressive enhancement, clean structure), Bonus Points (WCAG 2.2 AA accessibility, semantic HTML, graceful JS enhancements)  
 **Suggested Commit:** `feat(home): wire SSR search/filter/pagination and refine MealCard/Pagination`
@@ -40,7 +40,7 @@ Wire `pages/index.tsx` `getServerSideProps` to the Block 1 domain/schema layer a
   - Zero new npm dependencies.
 - **Out of scope:**
   - Implementing `/meals/[id]` (Block 7) — though `MealCard` propagates a canonical `returnPath` (`?from=...`) so Block 7's back `<Link>` works out of the box without JS.
-  - Lead-grade `README.md` documentation pass (Block 7b).
+  - Comprehensive `README.md` documentation pass (Block 7b).
   - Playwright E2E, `javaScriptEnabled: false` cross-element form submission verification, and `@axe-core/playwright` audits (Block 8).
   - Netlify deployment config (`netlify.toml`) and optional CI workflow (Block 9).
 

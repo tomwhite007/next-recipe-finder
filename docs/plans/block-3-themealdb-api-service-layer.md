@@ -1,6 +1,6 @@
 # Block 3: TheMealDB API Service Layer
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 3, aligned with ADR-004 and ADR-005)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 3, aligned with ADR-004 and ADR-005)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes), [ADR-004](../DECISIONS.md#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication), [ADR-005](../DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis))  
 **Requirements Covered:** `REQUIREMENTS.md` 1.5, 2.1, 2.3–2.5, 5.1–5.6, 6.1–6.3, 7.1–7.2, 8.1 (API service tests), General Must Haves (TypeScript)  
 **Suggested Commit:** `feat(api): add resilient cached TheMealDB service with timeouts and error handling`

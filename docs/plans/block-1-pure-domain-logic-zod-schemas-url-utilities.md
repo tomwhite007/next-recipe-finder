@@ -1,6 +1,6 @@
 # Block 1: Pure Domain Logic, Zod Schemas & URL Utilities
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 1)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 1)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-002](../DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes), [ADR-004](../DECISIONS.md#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication))  
 **Requirements Covered:** `REQUIREMENTS.md` 2.3–2.5, 4.1–4.7, 5.4–5.6, 7.2, General Must Haves (TypeScript)  
 **Suggested Commit:** `feat(domain): add query validation, filter algebra, pagination, and meal parsers`

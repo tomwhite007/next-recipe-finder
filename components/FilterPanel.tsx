@@ -59,6 +59,8 @@ export default function FilterPanel({
     ...selectedAreas,
   ]);
 
+  // Re-synchronise optimistic checkboxes during render when SSR props settle
+  // without remounting inputs or stealing keyboard focus.
   if (committedKey !== prevCommittedKey) {
     setPrevCommittedKey(committedKey);
     setOptimisticCategories([...selectedCategories]);
@@ -69,6 +71,7 @@ export default function FilterPanel({
     nextCategories: readonly string[],
     nextAreas: readonly string[],
   ) => {
+    // Read unsaved search text strictly inside the event handler (ADR-007).
     const currentSearch = searchInputRef?.current?.value ?? searchQuery;
     const nextUrl = buildFilterUrl({
       searchQuery: currentSearch,
@@ -178,6 +181,7 @@ export default function FilterPanel({
             onToggleOption={handleToggleArea}
           />
 
+          {/* Hidden via <noscript> rather than client state to avoid hydration flash or CLS. */}
           <noscript>
             <button
               type="submit"
@@ -233,6 +237,7 @@ function FilterCheckboxGroup({
                 htmlFor={inputId}
                 className="flex items-center gap-2.5 min-h-9 px-1.5 py-1 rounded text-sm text-gray-800 hover:bg-gray-50 cursor-pointer"
               >
+                {/* Associate every checkbox directly via form={formId}; <fieldset form> alone does not cover external descendants. */}
                 <input
                   id={inputId}
                   type="checkbox"

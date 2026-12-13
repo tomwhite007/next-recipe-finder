@@ -1,6 +1,6 @@
 # Block 5: Search & Multi-Select Filter UI (`useFilterForm`, `FilterPanel`, `SearchBar`, `ActiveFilters`)
 
-**Source Plan:** `tmp/Assessment-Plan.md` (Block 5)  
+**Source Plan:** `docs/Assessment-Plan.md` (Block 5)  
 **Related ADRs:** `docs/DECISIONS.md` ([ADR-001](../DECISIONS.md#adr-001-standardise-on-a-light-only-palette), [ADR-002](../DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute), [ADR-003](../DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes))  
 **Requirements Covered:** `REQUIREMENTS.md` 1.1–1.4, 2.1–2.6, 8.1 (component tests), General Must Haves (TypeScript, progressive enhancement, clean structure), Bonus Points (WCAG 2.2 AA accessibility, semantic HTML, graceful JS enhancements)  
 **Suggested Commit:** `feat(filters): implement progressive FilterPanel, shared useFilterForm hook, and accessible SearchBar/ActiveFilters`
@@ -165,7 +165,7 @@ Implement the progressive `FilterPanel` component alongside a responsive `useIsL
   - Verifies `"Clear all"` `<Link>` `href` with and without `searchQuery`.
 
 ### 7. Visual Review Checkpoint Note
-- Record and carry out the Block 5 visual-review checkpoint from `tmp/Assessment-Plan.md`: inspect desktop (`lg+`) and mobile (`< lg`) with both JS enabled (verifying mobile mount-collapse ergonomics) and JS disabled (verifying desktop sidebar renders open immediately and mobile `<summary>` collapses/expands natively) as soon as the components are mounted in `pages/index.tsx` at the start of Block 6 before locking the `<details open={isLg}>` pattern permanently.
+- Record and carry out the Block 5 visual-review checkpoint from `docs/Assessment-Plan.md`: inspect desktop (`lg+`) and mobile (`< lg`) with both JS enabled (verifying mobile mount-collapse ergonomics) and JS disabled (verifying desktop sidebar renders open immediately and mobile `<summary>` collapses/expands natively) as soon as the components are mounted in `pages/index.tsx` at the start of Block 6 before locking the `<details open={isLg}>` pattern permanently.
 
 ---
 
