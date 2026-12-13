@@ -180,6 +180,34 @@ Because automated rule engines cannot evaluate real-world focus ergonomics or mo
 
 ---
 
+## Starter Codebase & Integration Findings
+
+Adapting the starter repository and live API integration surfaced several defects, accessibility gaps, and platform constraints that shaped the final implementation:
+
+### Starter Codebase & Component Issues Resolved
+
+| Area | Observed Issue | Resolution |
+| --- | --- | --- |
+| **`next/image` remote host** ([`next.config.ts`](./next.config.ts)) | Starter `MealCard` rendered TheMealDB thumbnails without `images.remotePatterns`, causing an immediate runtime hostname error. | Configured strict `images.remotePatterns` (`https`, `www.themealdb.com`, `/images/**`) whilst preserving `agentRules: false`. |
+| **Cross-control state loss** ([`SearchBar.tsx`](./components/SearchBar.tsx), [`ActiveFilters.tsx`](./components/ActiveFilters.tsx)) | Starter `SearchBar` submitted a standalone form that dropped active filters and retained stale `useState(defaultValue)` across client `<Link>` transitions; starter `ActiveFilters` omitted `searchQuery` from `buildFilterUrl` (wiping the search query on badge removal) and lacked a `"Clear all"` control. | Unified `GET` form ([ADR-002](./docs/DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute)) with colocated `FormData`/`searchInputRef` coordination ([ADR-007](./docs/DECISIONS.md#adr-007-colocated-form-state-with-ref-and-formdata-coordination)), `searchQuery` threaded through `ActiveFilters`, and progressive `"Clear all"` links. |
+| **URL canonicalisation** ([`lib/utils.ts`](./lib/utils.ts)) | Starter `buildFilterUrl({})` returned `"/?"` with a stray trailing `?` and emitted redundant `page=1` query parameters. | Normalised empty queries to `"/"` and omitted default `page=1` parameters. |
+| **Light/dark theme mismatch** ([`pages/index.tsx`](./pages/index.tsx)) | Starter homepage applied `dark:bg-gray-900 dark:text-white` whilst all starter components were light-only, breaking text contrast under dark OS preferences. | Standardised on a single light palette (`color-scheme: light`, `forced-colors` hygiene) per [ADR-001](./docs/DECISIONS.md#adr-001-standardise-on-a-light-only-palette). |
+| **Accessibility, semantics & LCP** ([`MealCard.tsx`](./components/MealCard.tsx), [`Pagination.tsx`](./components/Pagination.tsx), [`ActiveFilters.tsx`](./components/ActiveFilters.tsx), [`FilterPanel.tsx`](./components/FilterPanel.tsx)) | Skipped heading level (`<h3>` cards without a parent `<h2>`), hardcoded `loading="lazy"` on every card, missing `"Page X of Y"` indicator, low-contrast disabled pagination controls and missing `flex-wrap` at `320px`, voice-control label mismatch on filter removal links, and HTML5 `form` association required directly on each external checkbox/submit button (not just `<fieldset>`). | Added a section `<h2>`, eager loading for above-the-fold first-row cards, `"Page X of Y"` indicator with accessible contrast and `flex-wrap`, aligned accessible names, and direct `form="recipe-search-form"` attributes ([ADR-002](./docs/DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute)). |
+| **Boilerplate & test baseline** (`pages/api/hello.ts`, `components/*.test.tsx`) | Unused scaffold endpoint and smoke-only component tests (`"should render without crashing"`). | Replaced boilerplate with `GET`-only [`/api/health`](./pages/api/health.ts) (`Cache-Control: no-store`), behaviour-driven unit/component/SSR/E2E suites, and hybrid test placement under `tests/` for routes ([ADR-003](./docs/DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes)). |
+
+### TheMealDB API & Data Quirks
+
+Live probing uncovered several undocumented upstream behaviours—detailed in [TheMealDB API Contract & Resilience](#themealdb-api-contract--resilience) and [docs/themealdb-api-contract.md](./docs/themealdb-api-contract.md)—including HTTP `200` error envelopes (`{"meals": null}` and `{"meals": "Invalid ID"}`), the partial `strArea → strCountry` demonym migration (with multi-country demonyms and nullable `strArea`), single-value `filter.php` summaries vs. 25-item `search.php` records (composed without N+1 `lookup.php` calls), leading whitespace in meal names, mixed empty ingredient/measure representations (`""`, `null`, `" "`), the `700×700` image resolution ceiling, and inconsistent instruction step numbering (including bare standalone numeric lines).
+
+### Next.js 16 & Toolchain Nuances
+
+- **Decoupled linting:** `next build` no longer runs ESLint in Next.js 16, so `npm run lint` and `npm run typecheck` run explicitly alongside tests and builds.
+- **Image preloading:** `next/image` deprecates `priority` in Next.js 16 in favour of `preload` (used on detail hero images alongside `fetchPriority="high"`).
+- **Exact dependency pinning:** `.npmrc` sets `save-exact=true`, requiring peer-dependency compatibility checks before adding packages such as Zod, Playwright, and `@axe-core/playwright`.
+- **Jest environment split & `<search>` polyfill:** `jsdom` lacks `<search>` element prototype support (feature-detected in [`jest.setup.js`](./jest.setup.js)), and server-side SSR, service, cache, and API tests run explicitly under `@jest-environment node`.
+
+---
+
 ## Production-Hardening Notes
 
 - **Distributed cache & stampede protection:** In serverless or multi-instance deployments, `globalThis` in-memory `ServerCache` state is warm-instance best-effort only. Swap `lru-cache` inside [`lib/cache/serverCache.ts`](./lib/cache/serverCache.ts) for Redis (e.g. Upstash Redis) or Netlify Blobs without changing [`lib/services/mealdb/`](./lib/services/mealdb/index.ts), and layer cross-instance singleflight / request coalescing on cold misses.
