@@ -9,6 +9,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 | [ADR-003](#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes) | Hybrid test placement (co-located modules and top-level `tests/` for routes) | Accepted |
 | [ADR-004](#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication) | Two-path search and filter composition with scoped deduplication | Accepted |
 | [ADR-005](#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis) | Bounded in-memory cache adapter via `lru-cache` (simulating Redis) | Accepted |
+| [ADR-006](#adr-006-side-by-side-11-recipe-detail-header-matching-themealdbs-700700-image-ceiling) | Side-by-side 1:1 recipe detail header matching TheMealDB's 700×700 image ceiling | Accepted |
 
 ---
 
@@ -115,3 +116,20 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - In serverless production environments, in-memory state is warm-instance best-effort only and is not shared across concurrent instances.
 - **Production Migration Path (Swapping `lru-cache` for Redis):**
   Because the service layer talks exclusively to the `ServerCache` adapter (and `getOrSet` is already `async`), replacing `lru-cache` with Redis (or Netlify Blobs) is isolated to `lib/cache/serverCache.ts`: swap the backing client, serialise/deserialise JSON values with Redis `PX` TTLs, and implement `invalidateByPrefix` via Redis key scanning/tag sets without touching `lib/services/mealdb.ts` or any page route.
+
+---
+
+## ADR-006: Side-by-Side 1:1 Recipe Detail Header Matching TheMealDB's 700×700 Image Ceiling
+
+- **Status:** Accepted
+- **Context:** Empirical verification against TheMealDB (`docs/themealdb-api-contract.md`) confirms that the bare `strMealThumb` URL is the highest-resolution asset available at `700×700` (`1:1` square across 25/25 sampled meals spanning IDs `52769`–`53450`); the documented size suffixes only downscale (`/large` is `500×500`, `/medium` is `350×350`, `/small` and `/preview` are `150×150`), and certain upstream photos (e.g. meal `53281`, *Algerian Kefta (Meatballs)*) are already upscaled/soft at source. Stretching a `700×700` square photo across a full-width `16:9` hero banner inside `max-w-4xl` (`896px`) crops roughly 44% of the image vertically, upscales `700px` to `894px` CSS px (`1788` physical px on 2× Retina displays), magnifies upstream softness, and causes `<Image>` to request `w=1920`.
+- **Decision:** Use a responsive side-by-side header in `components/MealDetail.tsx` (`grid-cols-1 sm:grid-cols-[18rem_minmax(0,1fr)] md:grid-cols-[22rem_minmax(0,1fr)]`) pairing a `1:1` image column (`288×288` on `sm`, `352×352` on `md+`) with vertically centred title, category/cuisine badges, and recipe tags. Below `640px`, stack the photo full-width using `aspect-square w-full max-h-96` (`384px` max height, transitioning smoothly from a `1:1` square on phones to a gentle `~16:10` landscape crop up to `639px`, reset via `sm:max-h-none` in the side-by-side layout). Mirror the same footprint on the `"No image available"` fallback. Configure `<Image>` with `preload`, `fetchPriority="high"`, and `sizes="(max-width: 639px) 100vw, (max-width: 767px) 288px, 352px"`.
+- **Alternatives Considered:**
+  - *Full-width `16:9` hero banner (`max-w-4xl`):* Gives dramatic widescreen emphasis, but crops square food photography heavily and forces ~2.55× Retina upscaling beyond TheMealDB's `700×700` ceiling.
+  - *Narrower single-column detail layout (`max-w-xl`):* Reduces image upscaling, but cramps two-column ingredient lists and long cooking instructions on desktop.
+  - *Appending `/large` to `strMealThumb`:* Counterintuitively yields a smaller `500×500` image than the bare `700×700` URL.
+- **Trade-offs & Consequences:**
+  - Aligns tablet/desktop rendering (`288×288` on `sm`, `352×352` on `md+` → `704×704` physical px at 2× DPR) almost 1:1 with TheMealDB's `700×700` ceiling, eliminating upscaling and vertical cropping while lowering the requested Next.js Image candidate from `w=1920` to `w=750`.
+  - Below `640px`, the stacked photo fills the card cleanly without vertical sprawl (`<= 384px` tall, `<= 606px` wide, staying below `700px` CSS width and consistent with mobile `MealCard` rendering).
+  - Satisfies `REQUIREMENTS.md` 5.2 (*"Display full-size meal image"*) by showing the complete, uncropped full-resolution image rather than a cropped banner or `/preview` thumbnail, whilst preserving `320px` mobile reflow.
+  - Trades away a full-bleed widescreen hero for a compact editorial header, and cannot recover detail that is absent in low-resolution upstream uploads such as meal `53281`.

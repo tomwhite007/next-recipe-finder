@@ -34,28 +34,29 @@ export default function MealDetail({ meal, returnPath }: MealDetailProps) {
         </Link>
       </nav>
 
-      <header className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+      <header className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden grid grid-cols-1 sm:grid-cols-[18rem_minmax(0,1fr)] md:grid-cols-[22rem_minmax(0,1fr)]">
         {meal.thumbnail !== null ? (
-          <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full bg-gray-100">
+          <div className="relative aspect-square w-full max-h-96 sm:max-h-none sm:aspect-auto sm:min-h-[18rem] md:min-h-[22rem] bg-gray-100">
             <Image
               src={meal.thumbnail}
               alt={meal.name}
               fill
               preload
-              sizes="(max-width: 1023px) 100vw, 896px"
+              fetchPriority="high"
+              sizes="(max-width: 639px) 100vw, (max-width: 767px) 288px, 352px"
               className="object-cover"
             />
           </div>
         ) : (
           <div
             aria-hidden="true"
-            className="aspect-[16/10] sm:aspect-[16/9] w-full bg-gray-100 text-gray-600 flex items-center justify-center px-4 text-center text-sm font-medium"
+            className="aspect-square w-full max-h-96 sm:max-h-none sm:aspect-auto sm:min-h-[18rem] md:min-h-[22rem] bg-gray-100 text-gray-600 flex items-center justify-center px-4 text-center text-sm font-medium"
           >
             No image available
           </div>
         )}
 
-        <div className="p-6">
+        <div className="p-6 sm:p-8 flex flex-col justify-center">
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 break-words">
             {meal.name}
           </h1>

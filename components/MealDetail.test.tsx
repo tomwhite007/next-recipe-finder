@@ -60,8 +60,9 @@ describe("MealDetail", () => {
       });
       expect(heroImage).toHaveAttribute(
         "sizes",
-        "(max-width: 1023px) 100vw, 896px",
+        "(max-width: 639px) 100vw, (max-width: 767px) 288px, 352px",
       );
+      expect(heroImage).toHaveAttribute("fetchpriority", "high");
 
       const categoryText = screen.getByText("Chicken");
       expect(categoryText).toHaveClass(
