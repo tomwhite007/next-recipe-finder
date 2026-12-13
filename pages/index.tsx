@@ -10,6 +10,7 @@ import SearchBar, { RECIPE_SEARCH_FORM_ID } from "@/components/SearchBar";
 import { useIsRouteLoading } from "@/components/layout/RouteLoadingContext";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import type { MealCardDto } from "@/lib/domain/meal";
+import { buildHomeMetadata } from "@/lib/domain/metadata";
 import { DEFAULT_PAGE_SIZE, paginateItems } from "@/lib/domain/pagination";
 import { setNoStoreHeaders, setPublicCacheHeaders } from "@/lib/http/cacheHeaders";
 import { parseSearchParams } from "@/lib/schemas/query";
@@ -66,23 +67,6 @@ function formatResultsSummary(
     return `Found ${totalMeals} ${mealLabel} (Page ${currentPage} of ${totalPages})`;
   }
   return `Found ${totalMeals} ${mealLabel}`;
-}
-
-function buildPageTitle(
-  searchQuery: string,
-  hasActiveQuery: boolean,
-  currentPage: number,
-): string {
-  if (!hasActiveQuery) {
-    return "Recipe Finder";
-  }
-
-  const pageSuffix = currentPage > 1 ? ` (Page ${currentPage})` : "";
-  if (searchQuery.length > 0) {
-    return `${searchQuery}${pageSuffix} | Recipe Finder`;
-  }
-
-  return `Filtered Recipes${pageSuffix} | Recipe Finder`;
 }
 
 /**
@@ -230,7 +214,13 @@ export default function Home({
   metadataErrorMessage,
 }: HomeProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const pageTitle = buildPageTitle(searchQuery, hasActiveQuery, currentPage);
+  const metadata = buildHomeMetadata({
+    searchQuery,
+    selectedCategories,
+    selectedAreas,
+    hasActiveQuery,
+    currentPage,
+  });
   const resultsSummaryText = formatResultsSummary(
     totalMeals,
     currentPage,
@@ -246,7 +236,12 @@ export default function Home({
   return (
     <>
       <Head>
-        <title>{pageTitle}</title>
+        <title>{metadata.title}</title>
+        <meta
+          key="description"
+          name="description"
+          content={metadata.description}
+        />
       </Head>
 
       <div className="mb-8">

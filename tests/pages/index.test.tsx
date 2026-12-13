@@ -7,6 +7,11 @@ import { useIsLg } from "@/hooks/useIsLg";
 import type { MealCardDto } from "@/lib/domain/meal";
 import Home, { type HomeProps } from "@/pages/index";
 
+jest.mock("next/head", () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
 jest.mock("next/router", () => ({
   useRouter: jest.fn(),
 }));
@@ -344,5 +349,70 @@ describe("Home page", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Found 2 meals" }),
     ).toBeInTheDocument();
+  });
+
+  it("sets dynamic document titles and meta descriptions across default, filtered, searched, and paginated states", () => {
+    const getDescription = () =>
+      document.head
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content");
+
+    const { rerender } = render(<Home {...makeProps()} />);
+    expect(document.title).toBe("Recipe Finder");
+    expect(getDescription()).toBe(
+      "Search and discover delicious meals from around the world. Browse recipes by category, cuisine, and ingredients.",
+    );
+
+    rerender(
+      <Home
+        {...makeProps({
+          selectedCategories: ["Beef", "Chicken"],
+          selectedAreas: ["Japanese"],
+          hasActiveQuery: true,
+          currentPage: 1,
+        })}
+      />,
+    );
+    expect(document.title).toBe(
+      "Beef, Chicken, Japanese Recipes - Recipe Finder",
+    );
+    expect(getDescription()).toBe(
+      "Search and discover delicious meals from around the world. Browse recipes by category, cuisine, and ingredients.",
+    );
+
+    rerender(
+      <Home
+        {...makeProps({
+          searchQuery: "chicken",
+          hasActiveQuery: true,
+          currentPage: 1,
+        })}
+      />,
+    );
+    expect(document.title).toBe("chicken Recipes - Recipe Finder");
+    expect(getDescription()).toBe(
+      "Search and discover delicious chicken recipes from around the world. Browse recipes by category, cuisine, and ingredients.",
+    );
+
+    rerender(
+      <Home
+        {...makeProps({
+          selectedCategories: ["Chicken"],
+          hasActiveQuery: true,
+          currentPage: 2,
+        })}
+      />,
+    );
+    expect(document.title).toBe("Chicken Recipes (Page 2) - Recipe Finder");
+
+    rerender(
+      <Home
+        {...makeProps({
+          hasActiveQuery: true,
+          currentPage: 1,
+        })}
+      />,
+    );
+    expect(document.title).toBe("Filtered Recipes - Recipe Finder");
   });
 });

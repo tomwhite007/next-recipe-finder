@@ -193,6 +193,28 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
     await page.getByRole("link", { name: "Back to Home" }).click();
     await expect(page).toHaveURL("/");
   });
+
+  test("renders dynamic SSR titles and deduplicated meta descriptions without JavaScript", async ({
+    page,
+  }) => {
+    await page.goto("/?category=Beef&category=Chicken&area=Belgian");
+    await expect(page).toHaveTitle(
+      "Beef, Chicken, Belgian Recipes - Recipe Finder",
+    );
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      "Search and discover delicious meals from around the world. Browse recipes by category, cuisine, and ingredients.",
+    );
+
+    await page.goto("/meals/52772");
+    await expect(page).toHaveTitle("Teriyaki Chicken Casserole - Recipe Finder");
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      "Learn how to make Teriyaki Chicken Casserole. Chicken recipe from Japanese cuisine. View ingredients, instructions, and video tutorial.",
+    );
+  });
 });
 
 test.describe("Mobile viewport (320×640) & WCAG 1.4.10 reflow (JavaScript disabled)", () => {

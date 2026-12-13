@@ -4,6 +4,11 @@ import { useRouter } from "next/router";
 import type { MealDetailDto } from "@/lib/domain/meal";
 import MealDetailPage from "@/pages/meals/[id]";
 
+jest.mock("next/head", () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
 jest.mock("next/router", () => ({
   useRouter: jest.fn(),
 }));
@@ -158,5 +163,55 @@ describe("MealDetailPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Category:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Cuisine:/)).not.toBeInTheDocument();
+  });
+
+  it("sets dynamic document titles and meta descriptions across found, not_found, and error states", () => {
+    const getDescription = () =>
+      document.head
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content");
+
+    const { rerender } = render(
+      <MealDetailPage
+        status="found"
+        meal={makeMeal()}
+        returnPath="/"
+      />,
+    );
+    expect(document.title).toBe("Teriyaki Chicken Casserole - Recipe Finder");
+    expect(getDescription()).toBe(
+      "Learn how to make Teriyaki Chicken Casserole. Chicken recipe from Japanese cuisine. View ingredients, instructions, and video tutorial.",
+    );
+
+    rerender(
+      <MealDetailPage
+        status="found"
+        meal={makeMeal({ category: null, area: null, youtubeUrl: null })}
+        returnPath="/"
+      />,
+    );
+    expect(document.title).toBe("Teriyaki Chicken Casserole - Recipe Finder");
+    expect(getDescription()).toBe(
+      "Learn how to make Teriyaki Chicken Casserole. View ingredients and instructions.",
+    );
+
+    rerender(
+      <MealDetailPage
+        status="not_found"
+        reason="not_found"
+        returnPath="/"
+      />,
+    );
+    expect(document.title).toBe("Meal Not Found - Recipe Finder");
+
+    rerender(
+      <MealDetailPage
+        status="error"
+        errorMessage="We could not load this recipe right now. Please try again shortly."
+        retryHref="/meals/52772"
+        returnPath="/"
+      />,
+    );
+    expect(document.title).toBe("Unable to Load Recipe - Recipe Finder");
   });
 });

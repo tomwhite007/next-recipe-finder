@@ -4,6 +4,10 @@ import MealDetail from "@/components/MealDetail";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import ErrorView from "@/components/ui/ErrorView";
 import { parseMealId, type MealDetailDto } from "@/lib/domain/meal";
+import {
+  buildMealDetailMetadata,
+  buildStaticPageTitle,
+} from "@/lib/domain/metadata";
 import { setNoStoreHeaders, setPublicCacheHeaders } from "@/lib/http/cacheHeaders";
 import { getMealById } from "@/lib/services/mealdb";
 import { getSafeReturnPath } from "@/lib/utils";
@@ -28,16 +32,6 @@ export type MealDetailPageProps =
       retryHref: string;
       returnPath: string;
     };
-
-function buildMealDescription(meal: MealDetailDto): string {
-  const details = [meal.area, meal.category].filter(
-    (value): value is string => value !== null,
-  );
-  if (details.length > 0) {
-    return `${meal.name} (${details.join(" · ")}) recipe with ingredients and step-by-step instructions.`;
-  }
-  return `${meal.name} recipe with ingredients and step-by-step cooking instructions.`;
-}
 
 function buildRetryHref(id: string, returnPath: string): string {
   const baseHref = `/meals/${encodeURIComponent(id)}`;
@@ -118,13 +112,17 @@ export const getServerSideProps: GetServerSideProps<MealDetailPageProps> = async
  */
 export default function MealDetailPage(props: MealDetailPageProps) {
   if (props.status === "found") {
-    const description = buildMealDescription(props.meal);
+    const metadata = buildMealDetailMetadata(props.meal);
 
     return (
       <>
         <Head>
-          <title>{`${props.meal.name} | Recipe Finder`}</title>
-          <meta name="description" content={description} />
+          <title>{metadata.title}</title>
+          <meta
+            key="description"
+            name="description"
+            content={metadata.description}
+          />
         </Head>
         <MealDetail meal={props.meal} returnPath={props.returnPath} />
       </>
@@ -143,7 +141,7 @@ export default function MealDetailPage(props: MealDetailPageProps) {
     return (
       <>
         <Head>
-          <title>Meal Not Found | Recipe Finder</title>
+          <title>{buildStaticPageTitle("Meal Not Found")}</title>
           <meta name="robots" content="noindex" />
         </Head>
         <ErrorView
@@ -160,7 +158,7 @@ export default function MealDetailPage(props: MealDetailPageProps) {
   return (
     <>
       <Head>
-        <title>Unable to Load Recipe | Recipe Finder</title>
+        <title>{buildStaticPageTitle("Unable to Load Recipe")}</title>
       </Head>
       <div className="max-w-2xl mx-auto my-8">
         <ErrorBanner

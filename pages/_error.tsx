@@ -1,6 +1,7 @@
 import type { NextPage, NextPageContext } from "next";
 import Head from "next/head";
 import ErrorView from "@/components/ui/ErrorView";
+import { buildStaticPageTitle } from "@/lib/domain/metadata";
 
 /**
  * Props passed to {@link ErrorPage}. Deliberately excludes raw error objects
@@ -21,7 +22,7 @@ const ErrorPage: NextPage<ErrorPageProps> = ({ statusCode }) => {
   return (
     <>
       <Head>
-        <title>{`${title} | Recipe Finder`}</title>
+        <title>{buildStaticPageTitle(title)}</title>
       </Head>
       <ErrorView statusCode={statusCode} title={title} message={message} />
     </>

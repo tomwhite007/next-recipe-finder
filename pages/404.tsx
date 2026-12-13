@@ -1,11 +1,12 @@
 import Head from "next/head";
 import ErrorView from "@/components/ui/ErrorView";
+import { buildStaticPageTitle } from "@/lib/domain/metadata";
 
 export default function NotFoundPage() {
   return (
     <>
       <Head>
-        <title>Page Not Found | Recipe Finder</title>
+        <title>{buildStaticPageTitle("Page Not Found")}</title>
       </Head>
       <ErrorView
         statusCode={404}

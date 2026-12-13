@@ -535,6 +535,63 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
     await expect(page.locator('main[aria-busy="true"]')).toHaveCount(0);
     await expect(resultsRegion).not.toHaveAttribute("aria-busy", "true");
   });
+
+  test("renders dynamic page titles and deduplicated meta descriptions", async ({
+    page,
+  }) => {
+    const defaultDescription =
+      "Search and discover delicious meals from around the world. Browse recipes by category, cuisine, and ingredients.";
+
+    await page.goto("/");
+    await expect(page).toHaveTitle("Recipe Finder");
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      defaultDescription,
+    );
+
+    await page.goto("/?category=Beef&category=Chicken&area=Belgian");
+    await expect(page).toHaveTitle(
+      "Beef, Chicken, Belgian Recipes - Recipe Finder",
+    );
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      defaultDescription,
+    );
+
+    await page.goto("/?search=Chicken");
+    await expect(page).toHaveTitle("Chicken Recipes - Recipe Finder");
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      "Search and discover delicious Chicken recipes from around the world. Browse recipes by category, cuisine, and ingredients.",
+    );
+
+    await page.goto("/?category=Chicken&page=2");
+    await expect(page).toHaveTitle(
+      "Chicken Recipes (Page 2) - Recipe Finder",
+    );
+
+    await page.goto("/meals/52772");
+    await expect(page).toHaveTitle("Teriyaki Chicken Casserole - Recipe Finder");
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      "Learn how to make Teriyaki Chicken Casserole. Chicken recipe from Japanese cuisine. View ingredients, instructions, and video tutorial.",
+    );
+
+    await page.goto("/meals/53466");
+    await expect(page).toHaveTitle("Belgian Waterzooi Chicken - Recipe Finder");
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      "Learn how to make Belgian Waterzooi Chicken. Chicken recipe from Belgium cuisine. View ingredients and instructions.",
+    );
+
+    await page.goto("/meals/5309988");
+    await expect(page).toHaveTitle("Meal Not Found - Recipe Finder");
+  });
 });
 
 test.describe("Mobile viewport (320×640) & WCAG 1.4.10 reflow (JavaScript enabled)", () => {
