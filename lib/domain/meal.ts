@@ -29,6 +29,8 @@ export interface MealDetailDto {
 
 const INGREDIENT_KEY_PATTERN = /^strIngredient([1-9]\d*)$/;
 
+const YOUTUBE_VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
 const ALLOWED_YOUTUBE_HOSTS = new Set([
   "youtube.com",
   "www.youtube.com",
@@ -194,6 +196,55 @@ function safeMealThumbUrl(rawUrl: string | null | undefined): string | null {
   }
 
   return parsed.toString();
+}
+
+/**
+ * Extracts a validated 11-character YouTube video identifier from an
+ * allowlisted HTTPS YouTube URL (`watch`, `youtu.be`, `embed`, `shorts`, or `live`).
+ */
+export function extractYoutubeVideoId(
+  rawUrl: string | null | undefined,
+): string | null {
+  const safeUrl = safeYoutubeUrl(rawUrl);
+  if (safeUrl === null) {
+    return null;
+  }
+
+  const parsed = new URL(safeUrl);
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  let candidate: string | null = null;
+
+  if (parsed.hostname.toLowerCase() === "youtu.be") {
+    if (segments.length === 1) {
+      candidate = segments[0];
+    }
+  } else if (segments.length === 1 && segments[0] === "watch") {
+    candidate = parsed.searchParams.get("v");
+  } else if (
+    segments.length === 2 &&
+    (segments[0] === "embed" ||
+      segments[0] === "shorts" ||
+      segments[0] === "live")
+  ) {
+    candidate = segments[1];
+  }
+
+  return candidate !== null && YOUTUBE_VIDEO_ID_PATTERN.test(candidate)
+    ? candidate
+    : null;
+}
+
+/**
+ * Derives a privacy-enhanced `https://www.youtube-nocookie.com/embed/...` URL
+ * only when the allowlisted YouTube URL resolves to a strict 11-character video ID.
+ */
+export function getYoutubeEmbedUrl(
+  rawUrl: string | null | undefined,
+): string | null {
+  const videoId = extractYoutubeVideoId(rawUrl);
+  return videoId !== null
+    ? `https://www.youtube-nocookie.com/embed/${videoId}`
+    : null;
 }
 
 /**

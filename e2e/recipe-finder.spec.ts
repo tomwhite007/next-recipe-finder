@@ -15,11 +15,13 @@ import {
   getResultsRegion,
   getSearchbox,
   stubNextImages,
+  stubYoutubeEmbeds,
 } from "./helpers";
 
 test.describe("Core user journeys (JavaScript enabled)", () => {
   test.beforeEach(async ({ page }) => {
     await stubNextImages(page);
+    await stubYoutubeEmbeds(page);
   });
 
   test("renders default landing state with open desktop filters and hidden noscript submit", async ({
@@ -271,24 +273,37 @@ test.describe("Core user journeys (JavaScript enabled)", () => {
       "Casserole",
     ]);
 
-    const youtubeLink = page.getByRole("link", { name: /Watch on YouTube/ });
-    await expect(youtubeLink).toHaveAttribute(
-      "href",
-      "https://www.youtube.com/watch?v=4aZr5hZXP_s",
+    const videoSection = page.getByRole("region", { name: "Video Tutorial" });
+    const videoFrame = videoSection.locator("iframe");
+    await expect(videoFrame).toBeVisible();
+    await expect(videoFrame).toHaveAttribute(
+      "src",
+      "https://www.youtube-nocookie.com/embed/4aZr5hZXP_s",
     );
-    await expect(youtubeLink).toHaveAttribute("target", "_blank");
-    await expect(youtubeLink).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(videoFrame).toHaveAttribute(
+      "title",
+      "Teriyaki Chicken Casserole video tutorial",
+    );
+    await expect(videoFrame).toHaveAttribute("loading", "lazy");
+    await expect(videoFrame).toHaveAttribute(
+      "referrerpolicy",
+      "strict-origin-when-cross-origin",
+    );
+    await expect(videoFrame).toHaveAttribute("allowfullscreen", "");
 
     const directBackLink = page.getByRole("link", { name: /Back to search$/ });
     await expect(directBackLink).toHaveAttribute("href", "/");
 
-    // Sparse meal: no thumbnail fallback and single-paragraph instruction (<p>, not <ol>).
+    // Sparse meal: no thumbnail fallback, no video section, and single-paragraph instruction (<p>, not <ol>).
     await page.goto("/meals/53603");
     await expect(
       page.getByRole("heading", { level: 1, name: "Classic Crème Brûlée" }),
     ).toBeVisible();
     await expect(page.locator("article img")).toHaveCount(0);
     await expect(page.getByText("No image available")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Video Tutorial" }),
+    ).toHaveCount(0);
 
     const sparseInstructions = page.getByRole("region", {
       name: "Instructions",
@@ -602,6 +617,7 @@ test.describe("Mobile viewport (320×640) & WCAG 1.4.10 reflow (JavaScript enabl
 
   test.beforeEach(async ({ page }) => {
     await stubNextImages(page);
+    await stubYoutubeEmbeds(page);
   });
 
   test("collapses filters on mount, updates active summary count, and avoids horizontal overflow", async ({
@@ -635,6 +651,7 @@ test.describe("Mobile viewport (320×640) & WCAG 1.4.10 reflow (JavaScript enabl
 test.describe("Automated WCAG 2.2 AA accessibility audits (JavaScript enabled)", () => {
   test.beforeEach(async ({ page }) => {
     await stubNextImages(page);
+    await stubYoutubeEmbeds(page);
   });
 
   for (const routeCase of AXE_AUDIT_ROUTES) {

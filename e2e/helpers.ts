@@ -62,6 +62,16 @@ export async function stubNextImages(page: Page): Promise<void> {
   });
 }
 
+export async function stubYoutubeEmbeds(page: Page): Promise<void> {
+  await page.route("https://www.youtube-nocookie.com/embed/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: "<!DOCTYPE html><html lang=\"en\"><head><title>YouTube video preview</title></head><body><p>Embedded video preview</p></body></html>",
+    });
+  });
+}
+
 export async function expectAccessiblePage(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { renderToStaticMarkup } from "react-dom/server";
 import MealDetail from "@/components/MealDetail";
 import type { MealDetailDto } from "@/lib/domain/meal";
 
@@ -112,15 +113,24 @@ describe("MealDetail", () => {
       const videoSection = screen.getByRole("region", {
         name: "Video Tutorial",
       });
-      const youtubeLink = within(videoSection).getByRole("link", {
-        name: /^Watch on YouTube/,
-      });
-      expect(youtubeLink).toHaveAttribute(
-        "href",
-        "https://www.youtube.com/watch?v=4aZr5hZXP_s",
+      const youtubeFrame = within(videoSection).getByTitle(
+        "Teriyaki Chicken Casserole video tutorial",
       );
-      expect(youtubeLink).toHaveAttribute("target", "_blank");
-      expect(youtubeLink).toHaveAttribute("rel", "noopener noreferrer");
+      expect(youtubeFrame.tagName).toBe("IFRAME");
+      expect(youtubeFrame).toHaveAttribute(
+        "src",
+        "https://www.youtube-nocookie.com/embed/4aZr5hZXP_s",
+      );
+      expect(youtubeFrame).toHaveAttribute("loading", "lazy");
+      expect(youtubeFrame).toHaveAttribute(
+        "referrerpolicy",
+        "strict-origin-when-cross-origin",
+      );
+      expect(youtubeFrame).toHaveAttribute(
+        "allow",
+        "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share",
+      );
+      expect(youtubeFrame).toHaveAttribute("allowfullscreen");
 
       expect(container.querySelector("article")).toBeInTheDocument();
       expect(consoleErrorSpy).not.toHaveBeenCalled();
@@ -212,5 +222,43 @@ describe("MealDetail", () => {
 
     expect(screen.queryByText(/Category:/)).not.toBeInTheDocument();
     expect(screen.getByText(/Cuisine:/)).toBeInTheDocument();
+  });
+
+  it("outputs a <noscript> Watch on YouTube fallback link in SSR markup", () => {
+    const html = renderToStaticMarkup(
+      <MealDetail meal={makeMeal()} returnPath="/" />,
+    );
+
+    expect(html).toContain(
+      'src="https://www.youtube-nocookie.com/embed/4aZr5hZXP_s"',
+    );
+    expect(html).toMatch(
+      /<noscript><div class="mt-4"><a[^>]*href="https:\/\/www\.youtube\.com\/watch\?v=4aZr5hZXP_s"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Watch on YouTube/,
+    );
+  });
+
+  it("falls back directly to the Watch on YouTube link when the YouTube URL is valid but not embeddable", () => {
+    render(
+      <MealDetail
+        meal={makeMeal({
+          youtubeUrl: "https://www.youtube.com/playlist?list=PL1234567890",
+        })}
+        returnPath="/"
+      />,
+    );
+
+    const videoSection = screen.getByRole("region", {
+      name: "Video Tutorial",
+    });
+    expect(videoSection.querySelector("iframe")).toBeNull();
+    const youtubeLink = within(videoSection).getByRole("link", {
+      name: /^Watch on YouTube/,
+    });
+    expect(youtubeLink).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/playlist?list=PL1234567890",
+    );
+    expect(youtubeLink).toHaveAttribute("target", "_blank");
+    expect(youtubeLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 });

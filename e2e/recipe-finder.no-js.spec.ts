@@ -12,6 +12,7 @@ import {
   getResultsRegion,
   getSearchbox,
   stubNextImages,
+  stubYoutubeEmbeds,
 } from "./helpers";
 
 /**
@@ -45,6 +46,7 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
 
   test.beforeEach(async ({ page }) => {
     await stubNextImages(page);
+    await stubYoutubeEmbeds(page);
   });
 
   test("renders desktop filters open with interactive noscript Apply Filters button", async ({
@@ -214,6 +216,21 @@ test.describe("Progressive enhancement (JavaScript disabled)", () => {
       "content",
       "Learn how to make Teriyaki Chicken Casserole. Chicken recipe from Japanese cuisine. View ingredients, instructions, and video tutorial.",
     );
+    const videoSection = page.getByRole("region", { name: "Video Tutorial" });
+    await expect(videoSection.locator("iframe")).toHaveAttribute(
+      "src",
+      "https://www.youtube-nocookie.com/embed/4aZr5hZXP_s",
+    );
+    const fallbackLink = videoSection.getByRole("link", {
+      name: /Watch on YouTube/,
+    });
+    await expect(fallbackLink).toBeVisible();
+    await expect(fallbackLink).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/watch?v=4aZr5hZXP_s",
+    );
+    await expect(fallbackLink).toHaveAttribute("target", "_blank");
+    await expect(fallbackLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
 
@@ -225,6 +242,7 @@ test.describe("Mobile viewport (320×640) & WCAG 1.4.10 reflow (JavaScript disab
 
   test.beforeEach(async ({ page }) => {
     await stubNextImages(page);
+    await stubYoutubeEmbeds(page);
   });
 
   test("toggles native details summary and preserves zero horizontal overflow", async ({
@@ -259,6 +277,7 @@ test.describe("Mobile viewport (320×640) & WCAG 1.4.10 reflow (JavaScript disab
 test.describe("Automated WCAG 2.2 AA accessibility audits (JavaScript disabled)", () => {
   test.beforeEach(async ({ page }) => {
     await stubNextImages(page);
+    await stubYoutubeEmbeds(page);
   });
 
   for (const routeCase of AXE_AUDIT_ROUTES) {

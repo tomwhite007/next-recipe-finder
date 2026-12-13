@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { MealDetailDto } from "@/lib/domain/meal";
+import { getYoutubeEmbedUrl, type MealDetailDto } from "@/lib/domain/meal";
 
 /**
  * Props for the {@link MealDetail} presentation component.
@@ -12,15 +12,36 @@ export interface MealDetailProps {
   returnPath: string;
 }
 
+interface YoutubeFallbackLinkProps {
+  youtubeUrl: string;
+}
+
+function YoutubeFallbackLink({ youtubeUrl }: YoutubeFallbackLinkProps) {
+  return (
+    <a
+      href={youtubeUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white font-medium border border-transparent transition-colors"
+    >
+      Watch on YouTube
+      <span className="sr-only"> (opens in a new tab)</span>
+      <span aria-hidden="true">↗</span>
+    </a>
+  );
+}
+
 /**
  * Semantic recipe detail article displaying progressive back navigation, a
  * `preload` hero image (or accessible fallback), metadata badges, structured
- * ingredients, step-by-step instructions, and an optional YouTube tutorial link.
+ * ingredients, step-by-step instructions, and an optional privacy-enhanced
+ * YouTube video preview with progressive fallback links.
  */
 export default function MealDetail({ meal, returnPath }: MealDetailProps) {
   const hasPrimaryMetadata = meal.category !== null || meal.area !== null;
   const backLabel =
     returnPath === "/" ? "Back to search" : "Back to search results";
+  const youtubeEmbedUrl = getYoutubeEmbedUrl(meal.youtubeUrl);
 
   return (
     <article className="max-w-4xl mx-auto space-y-6">
@@ -165,20 +186,33 @@ export default function MealDetail({ meal, returnPath }: MealDetailProps) {
         >
           <h2
             id="video-heading"
-            className="text-xl font-semibold text-gray-900 mb-3"
+            className="text-xl font-semibold text-gray-900 mb-4"
           >
             Video Tutorial
           </h2>
-          <a
-            href={meal.youtubeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white font-medium border border-transparent transition-colors"
-          >
-            Watch on YouTube
-            <span className="sr-only"> (opens in a new tab)</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+          {youtubeEmbedUrl !== null ? (
+            <>
+              <div className="aspect-video w-full overflow-hidden rounded-lg bg-gray-100">
+                <iframe
+                  src={youtubeEmbedUrl}
+                  title={`${meal.name} video tutorial`}
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  className="h-full w-full border-0"
+                />
+              </div>
+              {/* Provide a native link when JS is disabled because YouTube embeds require client scripts. */}
+              <noscript>
+                <div className="mt-4">
+                  <YoutubeFallbackLink youtubeUrl={meal.youtubeUrl} />
+                </div>
+              </noscript>
+            </>
+          ) : (
+            <YoutubeFallbackLink youtubeUrl={meal.youtubeUrl} />
+          )}
         </section>
       ) : null}
     </article>

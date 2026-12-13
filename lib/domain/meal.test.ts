@@ -1,7 +1,13 @@
 /** @jest-environment node */
 
 import type { Meal, MealSummary } from "@/types/meal";
-import { parseMealId, toMealCardDto, toMealDetailDto } from "./meal";
+import {
+  extractYoutubeVideoId,
+  getYoutubeEmbedUrl,
+  parseMealId,
+  toMealCardDto,
+  toMealDetailDto,
+} from "./meal";
 
 function makeBaseMeal(overrides: Partial<Meal> = {}): Meal {
   return {
@@ -377,5 +383,57 @@ describe("toMealDetailDto", () => {
 
     expect(toMealCardDto(neitherMeal).area).toBeNull();
     expect(toMealDetailDto(neitherMeal).area).toBeNull();
+  });
+});
+
+describe("extractYoutubeVideoId and getYoutubeEmbedUrl", () => {
+  it("extracts 11-character video IDs and builds privacy-enhanced embed URLs across supported YouTube URL formats", () => {
+    const validCases: ReadonlyArray<[string, string]> = [
+      ["https://youtube.com/watch?v=4aZr5hZXP_s", "4aZr5hZXP_s"],
+      [
+        "https://www.youtube.com/watch?v=4aZr5hZXP_s&t=42s&feature=youtu.be",
+        "4aZr5hZXP_s",
+      ],
+      ["https://m.youtube.com/watch?v=1IszT_guI08", "1IszT_guI08"],
+      ["https://youtu.be/4aZr5hZXP_s", "4aZr5hZXP_s"],
+      ["https://youtu.be/4aZr5hZXP_s/?si=abc123", "4aZr5hZXP_s"],
+      ["https://www.youtube.com/embed/4aZr5hZXP_s", "4aZr5hZXP_s"],
+      ["https://www.youtube.com/shorts/4aZr5hZXP_s", "4aZr5hZXP_s"],
+      ["https://www.youtube.com/live/4aZr5hZXP_s?feature=share", "4aZr5hZXP_s"],
+    ];
+
+    for (const [url, expectedId] of validCases) {
+      expect(extractYoutubeVideoId(url)).toBe(expectedId);
+      expect(getYoutubeEmbedUrl(url)).toBe(
+        `https://www.youtube-nocookie.com/embed/${expectedId}`,
+      );
+    }
+  });
+
+  it("returns null for non-11-character IDs, invalid characters, non-video paths, and unsafe or missing URLs", () => {
+    const invalidCases: ReadonlyArray<string | null | undefined> = [
+      "https://www.youtube.com/watch?v=123",
+      "https://www.youtube.com/watch?v=4aZr5hZXP_sExtra",
+      "https://www.youtube.com/watch?v=4aZr5hZXP$s",
+      "https://www.youtube.com/watch",
+      "https://youtu.be/4aZr5hZXP_s/extra",
+      "https://youtu.be/",
+      "https://www.youtube.com/playlist?list=PL1234567890",
+      "https://www.youtube.com/@Allrecipes",
+      "https://www.youtube.com/channel/UC1234567890",
+      "http://www.youtube.com/watch?v=4aZr5hZXP_s",
+      "javascript:alert(1)",
+      "https://evil-youtube.com/watch?v=4aZr5hZXP_s",
+      "https://user:pass@www.youtube.com/watch?v=4aZr5hZXP_s",
+      "",
+      "   ",
+      null,
+      undefined,
+    ];
+
+    for (const url of invalidCases) {
+      expect(extractYoutubeVideoId(url)).toBeNull();
+      expect(getYoutubeEmbedUrl(url)).toBeNull();
+    }
   });
 });
