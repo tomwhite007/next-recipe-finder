@@ -1,6 +1,6 @@
 # Requirements Traceability Checklist
 
-Cross-reference of every specification in [`REQUIREMENTS.md`](../REQUIREMENTS.md) and the original submission guidelines preserved in [`ORIGINAL-README.md`](./ORIGINAL-README.md) against the implemented codebase, automated test suites, and manual verification gates.
+Cross-reference of every specification in [`REQUIREMENTS.md`](../REQUIREMENTS.md) and the original submission guidelines preserved in [`ORIGINAL-README.md`](../ORIGINAL-README.md) against the implemented codebase, automated test suites, and manual verification gates.
 
 ---
 
@@ -102,7 +102,7 @@ Cross-reference of every specification in [`REQUIREMENTS.md`](../REQUIREMENTS.md
 
 ---
 
-## Submission Guidelines ([`ORIGINAL-README.md`](./ORIGINAL-README.md))
+## Submission Guidelines ([`ORIGINAL-README.md`](../ORIGINAL-README.md))
 
 - [x] **Create a public GitHub repository with the solution** — Published at [https://github.com/tomwhite007/next-recipe-finder](https://github.com/tomwhite007/next-recipe-finder).
 - [x] **Ensure all tests pass (`npm test` / `npm run test:coverage`)** — Verified (`31` Jest suites, `225` tests passing; `99.67%` statements, `99.04%` branches, `100%` functions, `99.67%` lines).

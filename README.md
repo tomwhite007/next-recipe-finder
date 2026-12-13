@@ -2,7 +2,7 @@
 
 A progressively enhanced, server-rendered recipe discovery application built with the Next.js Pages Router and backed by [TheMealDB](https://www.themealdb.com/api.php). Every core user journey—searching, multi-select category and cuisine/area filtering, pagination, recipe detail navigation, and error recovery—works with JavaScript disabled via standard HTML `GET` forms and `getServerSideProps`, whilst JavaScript adds scroll-preserving transitions, optimistic checkbox state, delayed loading feedback, and polite live-region announcements.
 
-- **Specifications & brief:** [REQUIREMENTS.md](./REQUIREMENTS.md) · [docs/ORIGINAL-README.md](./docs/ORIGINAL-README.md)
+- **Specifications & brief:** [REQUIREMENTS.md](./REQUIREMENTS.md) · [ORIGINAL-README.md](./ORIGINAL-README.md)
 - **Architecture Decision Records:** [docs/DECISIONS.md](./docs/DECISIONS.md) (ADR-001–ADR-007)
 - **Empirical API Contract:** [docs/themealdb-api-contract.md](./docs/themealdb-api-contract.md)
 - **Implementation Plan:** [docs/Assessment-Plan.md](./docs/Assessment-Plan.md)

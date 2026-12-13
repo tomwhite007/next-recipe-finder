@@ -4,7 +4,7 @@
 
 Create a functional recipe application that allows users to search for meals, filter results by various criteria, and view detailed recipe information including ingredients and cooking instructions. The application must work without JavaScript enabled.
 
-> 📋 **Detailed Requirements**: See [REQUIREMENTS.md](../REQUIREMENTS.md) for complete feature specifications, API documentation, technical requirements, and evaluation criteria.
+> 📋 **Detailed Requirements**: See [REQUIREMENTS.md](./REQUIREMENTS.md) for complete feature specifications, API documentation, technical requirements, and evaluation criteria.
 
 ## Tech Stack
 
