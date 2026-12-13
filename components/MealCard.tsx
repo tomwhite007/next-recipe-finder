@@ -1,44 +1,29 @@
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
 
 /**
- * Props for the MealCard component
+ * Props for the {@link MealCard} component.
  */
-interface MealCardProps {
-  /** Unique meal identifier for routing to detail page */
+export interface MealCardProps {
+  /** Unique meal identifier for routing to the detail page. */
   id: string;
-  /** Display name of the meal */
+  /** Display name of the meal. */
   name: string;
-  /** URL of the meal's thumbnail image */
-  thumbnail: string;
-  /** Optional category name (e.g., "Beef", "Dessert") */
-  category?: string;
-  /** Optional area/cuisine name (e.g., "Italian", "Chinese") */
-  area?: string;
+  /** Validated thumbnail URL, or `null` when unavailable. */
+  thumbnail: string | null;
+  /** Optional category name (e.g. "Beef", "Dessert"). */
+  category?: string | null;
+  /** Optional area/cuisine name (e.g. "Italian", "Japanese"). */
+  area?: string | null;
+  /** Marks above-the-fold first-row cards to load eagerly for LCP hygiene. */
+  isPriority?: boolean;
+  /** Optional canonical homepage URL preserved for progressive back navigation. */
+  returnPath?: string;
 }
 
 /**
- * MealCard Component
- *
- * Displays a clickable card with meal information including thumbnail, name, and tags.
- * Links to the meal detail page at `/meals/[id]`.
- *
- * Features:
- * - Responsive image with lazy loading and optimized sizing
- * - Color-coded tags (blue for category, green for area)
- * - Hover effect with elevated shadow
- * - Truncated meal name (single line with ellipsis)
- *
- * @example
- * ```tsx
- * <MealCard
- *   id="52772"
- *   name="Teriyaki Chicken Casserole"
- *   thumbnail="https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg"
- *   category="Chicken"
- *   area="Japanese"
- * />
- * ```
+ * Displays a clickable meal card with thumbnail (or accessible fallback),
+ * heading, and optional category/area badges linking to `/meals/[id]`.
  */
 export default function MealCard({
   id,
@@ -46,22 +31,32 @@ export default function MealCard({
   thumbnail,
   category,
   area,
+  isPriority = false,
+  returnPath,
 }: MealCardProps) {
+  const baseHref = `/meals/${encodeURIComponent(id)}`;
+  const href =
+    returnPath && returnPath !== "/"
+      ? `${baseHref}?from=${encodeURIComponent(returnPath)}`
+      : baseHref;
+
+  const hasTags = Boolean(category || area);
+
   return (
-    <Card href={`/meals/${id}`}>
-      <CardImage src={thumbnail} alt={name} />
+    <Card href={href}>
+      <CardImage src={thumbnail} isPriority={isPriority} />
       <CardContent>
         <CardTitle>{name}</CardTitle>
-        <CardTags>
-          {category && <Tag variant="blue">{category}</Tag>}
-          {area && <Tag variant="green">{area}</Tag>}
-        </CardTags>
+        {hasTags ? (
+          <CardTags>
+            {category ? <Tag variant="blue">{category}</Tag> : null}
+            {area ? <Tag variant="green">{area}</Tag> : null}
+          </CardTags>
+        ) : null}
       </CardContent>
     </Card>
   );
 }
-
-// Card sub-components
 
 interface CardProps {
   href: string;
@@ -72,7 +67,7 @@ function Card({ href, children }: CardProps) {
   return (
     <Link
       href={href}
-      className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300 block"
+      className="flex flex-col h-full bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow duration-200"
     >
       {children}
     </Link>
@@ -80,20 +75,31 @@ function Card({ href, children }: CardProps) {
 }
 
 interface CardImageProps {
-  src: string;
-  alt: string;
+  src: string | null;
+  isPriority: boolean;
 }
 
-function CardImage({ src, alt }: CardImageProps) {
+function CardImage({ src, isPriority }: CardImageProps) {
+  if (src === null) {
+    return (
+      <div
+        aria-hidden="true"
+        className="h-48 w-full bg-gray-100 text-gray-600 flex items-center justify-center shrink-0 px-4 text-center text-sm font-medium"
+      >
+        No image available
+      </div>
+    );
+  }
+
   return (
-    <div className="relative h-48 w-full bg-gray-200">
+    <div className="relative h-48 w-full bg-gray-100 shrink-0">
       <Image
         src={src}
-        alt={alt}
+        alt=""
         fill
-        loading="lazy"
+        loading={isPriority ? "eager" : "lazy"}
         className="object-cover"
-        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+        sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"
       />
     </div>
   );
@@ -104,7 +110,7 @@ interface CardContentProps {
 }
 
 function CardContent({ children }: CardContentProps) {
-  return <div className="p-4">{children}</div>;
+  return <div className="p-4 flex-1 flex flex-col">{children}</div>;
 }
 
 interface CardTitleProps {
@@ -113,7 +119,7 @@ interface CardTitleProps {
 
 function CardTitle({ children }: CardTitleProps) {
   return (
-    <h3 className="text-lg font-semibold text-gray-900 mb-2 line-clamp-1">
+    <h3 className="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
       {children}
     </h3>
   );
@@ -125,7 +131,7 @@ interface CardTagsProps {
 
 function CardTags({ children }: CardTagsProps) {
   return (
-    <div className="flex flex-wrap gap-2 text-sm text-gray-600">{children}</div>
+    <div className="mt-auto flex flex-wrap gap-2 text-sm">{children}</div>
   );
 }
 
@@ -134,13 +140,17 @@ interface TagProps {
   children: React.ReactNode;
 }
 
-function Tag({ variant, children }: TagProps) {
-  const variants = {
-    blue: "bg-blue-100 text-blue-800",
-    green: "bg-green-100 text-green-800",
-  };
+const TAG_VARIANT_CLASSES: Record<TagProps["variant"], string> = {
+  blue: "bg-blue-100 text-blue-900",
+  green: "bg-green-100 text-green-900",
+};
 
+function Tag({ variant, children }: TagProps) {
   return (
-    <span className={`${variants[variant]} px-2 py-1 rounded`}>{children}</span>
+    <span
+      className={`${TAG_VARIANT_CLASSES[variant]} border border-transparent px-2.5 py-0.5 rounded text-sm font-medium`}
+    >
+      {children}
+    </span>
   );
 }

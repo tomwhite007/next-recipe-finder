@@ -2,99 +2,67 @@ import Link from "next/link";
 import { buildFilterUrl } from "@/lib/utils";
 
 /**
- * Props for the Pagination component
+ * Props for the {@link Pagination} component.
  */
-interface PaginationProps {
-  /** Current active page number (1-indexed) */
+export interface PaginationProps {
+  /** Current active page number (1-indexed). */
   currentPage: number;
-  /** Total number of available pages */
+  /** Total number of available pages. */
   totalPages: number;
-  /** Optional search query string to preserve in pagination links */
+  /** Optional search query string to preserve in pagination links. */
   searchQuery?: string;
-  /** Optional array of selected category filters to preserve in pagination links */
-  selectedCategories?: string[];
-  /** Optional array of selected area filters to preserve in pagination links */
-  selectedAreas?: string[];
+  /** Optional selected category filters to preserve in pagination links. */
+  selectedCategories?: readonly string[];
+  /** Optional selected area filters to preserve in pagination links. */
+  selectedAreas?: readonly string[];
 }
 
 /**
- * Generate array of page numbers and ellipsis for pagination display
- * @param currentPage - Current active page
- * @param totalPages - Total number of pages
- * @returns Array containing page numbers and "ellipsis" markers for display
+ * Generates an ordered list of page numbers and ellipsis markers around `currentPage`.
  */
 function getPageNumbers(
   currentPage: number,
-  totalPages: number
+  totalPages: number,
 ): (number | "ellipsis")[] {
   const pages: (number | "ellipsis")[] = [];
   const maxVisible = 7;
-  const siblingCount = 2; // Pages to show on each side of current page
+  const siblingCount = 2;
 
   if (totalPages <= maxVisible) {
-    // Show all pages if total is small enough
     for (let i = 1; i <= totalPages; i++) {
       pages.push(i);
     }
     return pages;
   }
 
-  // Always show first page
   pages.push(1);
 
-  // Calculate range around current page
   const leftSiblingIndex = Math.max(currentPage - siblingCount, 2);
   const rightSiblingIndex = Math.min(
     currentPage + siblingCount,
-    totalPages - 1
+    totalPages - 1,
   );
 
-  const shouldShowLeftEllipsis = leftSiblingIndex > 2;
-  const shouldShowRightEllipsis = rightSiblingIndex < totalPages - 1;
-
-  // Add left ellipsis if needed
-  if (shouldShowLeftEllipsis) {
+  if (leftSiblingIndex > 2) {
     pages.push("ellipsis");
   }
 
-  // Add range around current page
   for (let i = leftSiblingIndex; i <= rightSiblingIndex; i++) {
     pages.push(i);
   }
 
-  // Add right ellipsis if needed
-  if (shouldShowRightEllipsis) {
+  if (rightSiblingIndex < totalPages - 1) {
     pages.push("ellipsis");
   }
 
-  // Always show last page
   pages.push(totalPages);
 
   return pages;
 }
+
 /**
- * Pagination Component
- *
- * Displays pagination controls with Previous/Next buttons and numbered page links.
- * Automatically preserves search queries and filter selections across page navigation.
- * Returns null if there's only one page or less.
- *
- * Features:
- * - Smart ellipsis for large page counts (shows pages around current page)
- * - Preserves all URL parameters (search, categories, areas) during navigation
- * - Accessible with proper ARIA labels
- * - Disabled state styling for Previous/Next when at boundaries
- *
- * @example
- * ```tsx
- * <Pagination
- *   currentPage={2}
- *   totalPages={10}
- *   searchQuery="pasta"
- *   selectedCategories={["Italian"]}
- *   selectedAreas={["Europe"]}
- * />
- * ```
+ * Progressive pagination navigation preserving search queries and multi-select
+ * filters via URL links without requiring JavaScript.
  */
 export default function Pagination({
   currentPage,
@@ -107,76 +75,86 @@ export default function Pagination({
     return null;
   }
 
-  const pageNumbers = getPageNumbers(currentPage, totalPages);
+  const safeCurrentPage = Math.min(Math.max(1, Math.trunc(currentPage)), totalPages);
+  const pageNumbers = getPageNumbers(safeCurrentPage, totalPages);
+
+  const previousHref =
+    safeCurrentPage > 1
+      ? buildFilterUrl({
+          categories: selectedCategories,
+          areas: selectedAreas,
+          searchQuery,
+          page: safeCurrentPage - 1,
+        })
+      : undefined;
+
+  const nextHref =
+    safeCurrentPage < totalPages
+      ? buildFilterUrl({
+          categories: selectedCategories,
+          areas: selectedAreas,
+          searchQuery,
+          page: safeCurrentPage + 1,
+        })
+      : undefined;
 
   return (
     <nav
-      className="flex justify-center items-center gap-2 mt-10 mb-8"
       aria-label="Pagination"
+      className="mt-10 mb-8 flex flex-col items-center gap-3"
     >
-      {/* Previous Button */}
-      <PaginationPrevious
-        href={
-          currentPage > 1
-            ? buildFilterUrl({
-                categories: selectedCategories,
-                areas: selectedAreas,
-                searchQuery,
-                page: currentPage - 1,
-              })
-            : undefined
-        }
-        disabled={currentPage <= 1}
-      />
+      <p className="text-sm font-medium text-gray-700">
+        Page {safeCurrentPage} of {totalPages}
+      </p>
 
-      {/* Page Numbers */}
-      <div className="flex gap-1 mx-2">
-        {pageNumbers.map((page, idx) => {
+      <ul className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+        <li>
+          <PaginationPrevious
+            href={previousHref}
+            disabled={safeCurrentPage <= 1}
+          />
+        </li>
+
+        {pageNumbers.map((page, index) => {
           if (page === "ellipsis") {
-            return <PaginationEllipsis key={`ellipsis-${idx}`} />;
+            return (
+              <li key={`ellipsis-${index}`} aria-hidden="true">
+                <PaginationEllipsis />
+              </li>
+            );
           }
 
-          const pageNum = page as number;
-          const isActive = pageNum === currentPage;
+          const isActive = page === safeCurrentPage;
 
           return (
-            <PaginationLink
-              key={pageNum}
-              href={buildFilterUrl({
-                categories: selectedCategories,
-                areas: selectedAreas,
-                searchQuery,
-                page: pageNum,
-              })}
-              isActive={isActive}
-              aria-label={`Page ${pageNum}`}
-              aria-current={isActive ? "page" : undefined}
-            >
-              {pageNum}
-            </PaginationLink>
+            <li key={page}>
+              <PaginationLink
+                href={buildFilterUrl({
+                  categories: selectedCategories,
+                  areas: selectedAreas,
+                  searchQuery,
+                  page,
+                })}
+                isActive={isActive}
+                aria-label={`Page ${page}`}
+                aria-current={isActive ? "page" : undefined}
+              >
+                {page}
+              </PaginationLink>
+            </li>
           );
         })}
-      </div>
 
-      {/* Next Button */}
-      <PaginationNext
-        href={
-          currentPage < totalPages
-            ? buildFilterUrl({
-                categories: selectedCategories,
-                areas: selectedAreas,
-                searchQuery,
-                page: currentPage + 1,
-              })
-            : undefined
-        }
-        disabled={currentPage >= totalPages}
-      />
+        <li>
+          <PaginationNext
+            href={nextHref}
+            disabled={safeCurrentPage >= totalPages}
+          />
+        </li>
+      </ul>
     </nav>
   );
 }
-
-// Pagination subcomponents
 
 interface PaginationLinkProps {
   href: string;
@@ -195,9 +173,9 @@ function PaginationLink({
   return (
     <Link
       href={href}
-      className={`w-10 h-10 flex items-center justify-center rounded-md transition-all font-medium text-sm ${
+      className={`min-w-10 min-h-10 px-2 flex items-center justify-center rounded-md transition-colors font-medium text-sm ${
         isActive
-          ? "bg-blue-600 text-white shadow-sm"
+          ? "bg-blue-600 text-white border border-transparent shadow-sm"
           : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400"
       }`}
       {...props}
@@ -210,7 +188,7 @@ function PaginationLink({
 function PaginationEllipsis() {
   return (
     <span
-      className="w-10 h-10 flex items-center justify-center text-gray-500"
+      className="min-w-8 min-h-10 flex items-center justify-center text-gray-600 select-none"
       aria-hidden="true"
     >
       &hellip;
@@ -226,8 +204,14 @@ interface PaginationNavigationProps {
 function PaginationPrevious({ href, disabled }: PaginationNavigationProps) {
   if (disabled || !href) {
     return (
-      <span className="min-w-[90px] px-4 py-2 border border-gray-200 rounded-md bg-gray-50 text-gray-400 cursor-not-allowed font-medium text-sm">
-        &larr; Previous
+      <span
+        role="link"
+        aria-disabled="true"
+        aria-label="Previous page"
+        className="inline-flex items-center justify-center gap-1 min-w-[96px] min-h-10 px-3.5 py-2 border border-gray-300 rounded-md bg-gray-100 text-gray-600 cursor-not-allowed font-medium text-sm"
+      >
+        <span aria-hidden="true">&larr;</span>
+        <span>Previous</span>
       </span>
     );
   }
@@ -235,10 +219,11 @@ function PaginationPrevious({ href, disabled }: PaginationNavigationProps) {
   return (
     <Link
       href={href}
-      className="min-w-[90px] px-4 py-2 border border-gray-300 rounded-md bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-all font-medium text-sm"
       aria-label="Previous page"
+      className="inline-flex items-center justify-center gap-1 min-w-[96px] min-h-10 px-3.5 py-2 border border-gray-300 rounded-md bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-colors font-medium text-sm"
     >
-      &larr; Previous
+      <span aria-hidden="true">&larr;</span>
+      <span>Previous</span>
     </Link>
   );
 }
@@ -246,8 +231,14 @@ function PaginationPrevious({ href, disabled }: PaginationNavigationProps) {
 function PaginationNext({ href, disabled }: PaginationNavigationProps) {
   if (disabled || !href) {
     return (
-      <span className="min-w-[90px] px-4 py-2 border border-gray-200 rounded-md bg-gray-50 text-gray-400 cursor-not-allowed font-medium text-sm">
-        Next &rarr;
+      <span
+        role="link"
+        aria-disabled="true"
+        aria-label="Next page"
+        className="inline-flex items-center justify-center gap-1 min-w-[96px] min-h-10 px-3.5 py-2 border border-gray-300 rounded-md bg-gray-100 text-gray-600 cursor-not-allowed font-medium text-sm"
+      >
+        <span>Next</span>
+        <span aria-hidden="true">&rarr;</span>
       </span>
     );
   }
@@ -255,10 +246,11 @@ function PaginationNext({ href, disabled }: PaginationNavigationProps) {
   return (
     <Link
       href={href}
-      className="min-w-[90px] px-4 py-2 border border-gray-300 rounded-md bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-all font-medium text-sm"
       aria-label="Next page"
+      className="inline-flex items-center justify-center gap-1 min-w-[96px] min-h-10 px-3.5 py-2 border border-gray-300 rounded-md bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-colors font-medium text-sm"
     >
-      Next &rarr;
+      <span>Next</span>
+      <span aria-hidden="true">&rarr;</span>
     </Link>
   );
 }
