@@ -5,6 +5,13 @@ import type { ServerResponse } from "node:http";
  */
 export type PublicCacheTier = "default" | "active";
 
+/**
+ * Netlify edge/durable cache key variance covering all SSR query parameters
+ * and Pages Router data-request signals while ignoring unrelated tracking params.
+ */
+export const NETLIFY_VARY_HEADER =
+  "query=search|category|area|page|from|__nextDataReq, header=x-nextjs-data|accept-encoding";
+
 const PUBLIC_CACHE_HEADERS: Record<
   PublicCacheTier,
   { cacheControl: string; netlifyCdn: string }
@@ -23,8 +30,8 @@ const PUBLIC_CACHE_HEADERS: Record<
 };
 
 /**
- * Applies public `Cache-Control` and `Netlify-CDN-Cache-Control` headers
- * for healthy SSR page responses.
+ * Applies public `Cache-Control`, `Netlify-CDN-Cache-Control`, and `Netlify-Vary`
+ * headers for healthy SSR page responses.
  */
 export function setPublicCacheHeaders(
   res: ServerResponse,
@@ -33,6 +40,7 @@ export function setPublicCacheHeaders(
   const headers = PUBLIC_CACHE_HEADERS[tier];
   res.setHeader("Cache-Control", headers.cacheControl);
   res.setHeader("Netlify-CDN-Cache-Control", headers.netlifyCdn);
+  res.setHeader("Netlify-Vary", NETLIFY_VARY_HEADER);
 }
 
 /**

@@ -83,8 +83,8 @@ export interface MealDbService {
   getMealById(
     id: unknown,
   ): Promise<ServiceResult<MealDetailDto, MealLookupErrorCode>>;
-  invalidateCache(prefix?: string): number;
-  invalidateMeal(id: unknown): boolean;
+  invalidateCache(prefix?: string): Promise<number>;
+  invalidateMeal(id: unknown): Promise<boolean>;
 }
 
 // Canonicalise requested filters case-insensitively against cached allowlists
@@ -459,11 +459,13 @@ export function createMealDbService(
     };
   }
 
-  function invalidateCache(prefix: string = CACHE_KEY_PREFIXES.root): number {
+  function invalidateCache(
+    prefix: string = CACHE_KEY_PREFIXES.root,
+  ): Promise<number> {
     return getCache().invalidateByPrefix(prefix);
   }
 
-  function invalidateMeal(id: unknown): boolean {
+  async function invalidateMeal(id: unknown): Promise<boolean> {
     const validId = parseMealId(id);
     if (validId === null) {
       return false;
@@ -517,13 +519,13 @@ export function getMealById(
 export function invalidateMealDbCache(
   prefix?: string,
   options?: MealDbServiceOptions,
-): number {
+): Promise<number> {
   return resolveService(options).invalidateCache(prefix);
 }
 
 export function invalidateMealById(
   id: unknown,
   options?: MealDbServiceOptions,
-): boolean {
+): Promise<boolean> {
   return resolveService(options).invalidateMeal(id);
 }

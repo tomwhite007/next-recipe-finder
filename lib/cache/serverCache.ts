@@ -1,4 +1,9 @@
 import { LRUCache } from "lru-cache";
+import {
+  type CacheBackingStore,
+  createNetlifyBlobsStore,
+  isNetlifyBlobsEnvironment,
+} from "./netlifyBlobsStore";
 
 /**
  * Default maximum number of entries retained in the server cache.
@@ -11,6 +16,7 @@ export const DEFAULT_MAX_ENTRIES = 200;
 export interface ServerCacheOptions {
   maxEntries?: number;
   now?: () => number;
+  backingStore?: CacheBackingStore;
 }
 
 /**
@@ -49,13 +55,16 @@ function assertValidTtlMs(ttlMs: number): void {
 }
 
 /**
- * Bounded, TTL-aware server-side cache adapter backed by `lru-cache`.
- * Designed to simulate Redis locally behind a narrow contract so the service
- * layer remains decoupled from the underlying cache store.
+ * Bounded, TTL-aware server-side cache adapter backed by `lru-cache` (L1) and an
+ * optional distributed {@link CacheBackingStore} (L2, such as Netlify Blobs).
+ * Designed behind a narrow Redis-portable contract so the service layer
+ * remains decoupled from the underlying cache stores.
  */
 export class ServerCache {
   private readonly cache: LRUCache<string, CacheEntry<unknown>>;
   private readonly maxEntries: number;
+  private readonly now: () => number;
+  private readonly backingStore?: CacheBackingStore;
   private hits = 0;
   private misses = 0;
   private invalidations = 0;
@@ -66,12 +75,33 @@ export class ServerCache {
 
     const now = options.now ?? (() => Date.now());
     this.maxEntries = maxEntries;
+    this.now = now;
+    this.backingStore = options.backingStore;
     this.cache = new LRUCache<string, CacheEntry<unknown>>({
       max: maxEntries,
       perf: { now },
       // Disable 1ms setTimeout debouncing so custom clocks and fake timers apply immediately.
       ttlResolution: 0,
     });
+  }
+
+  private async runBackingStoreOp<R>(
+    operation: string,
+    fn: () => Promise<R>,
+    fallback: R,
+  ): Promise<R> {
+    try {
+      return await fn();
+    } catch (error: unknown) {
+      console.warn(
+        "[cache] Backing store operation failed; falling back to in-memory cache.",
+        {
+          operation,
+          error: error instanceof Error ? error.name : "UnknownError",
+        },
+      );
+      return fallback;
+    }
   }
 
   /**
@@ -104,8 +134,8 @@ export class ServerCache {
   }
 
   /**
-   * Returns a cached value on hit, or awaits `fetcher` on miss and caches the
-   * result when `ttlMs > 0` and `shouldCache` permits. Errors are never cached.
+   * Returns a cached value on L1/L2 hit, or awaits `fetcher` on miss and stores
+   * the result when `ttlMs > 0` and `shouldCache` permits. Errors are never cached.
    */
   async getOrSet<T>(
     key: string,
@@ -120,6 +150,23 @@ export class ServerCache {
       return entry.value as T;
     }
 
+    const backingStore = this.backingStore;
+    if (backingStore !== undefined) {
+      const l2Entry = await this.runBackingStoreOp(
+        "get",
+        () => backingStore.get<T>(key),
+        undefined,
+      );
+      if (l2Entry !== undefined) {
+        const remainingTtlMs = l2Entry.expiresAt - this.now();
+        if (remainingTtlMs > 0) {
+          this.cache.set(key, { value: l2Entry.value }, { ttl: remainingTtlMs });
+          this.hits += 1;
+          return l2Entry.value;
+        }
+      }
+    }
+
     this.misses += 1;
     const value = await fetcher();
 
@@ -128,16 +175,34 @@ export class ServerCache {
       (options.shouldCache ? options.shouldCache(value) : true)
     ) {
       this.cache.set(key, { value }, { ttl: options.ttlMs });
+      if (backingStore !== undefined) {
+        const expiresAt = this.now() + options.ttlMs;
+        await this.runBackingStoreOp(
+          "set",
+          () => backingStore.set(key, { value, expiresAt }),
+          undefined,
+        );
+      }
     }
 
     return value;
   }
 
   /**
-   * Removes a single key from the cache. Returns `true` if a key was removed.
+   * Removes a single key from both L1 and L2 caches. Returns `true` if removed.
    */
-  invalidate(key: string): boolean {
-    const deleted = this.cache.delete(key);
+  async invalidate(key: string): Promise<boolean> {
+    const l1Deleted = this.cache.delete(key);
+    const backingStore = this.backingStore;
+    const l2Deleted =
+      backingStore !== undefined
+        ? await this.runBackingStoreOp(
+            "delete",
+            () => backingStore.delete(key),
+            false,
+          )
+        : false;
+    const deleted = l1Deleted || l2Deleted;
     if (deleted) {
       this.invalidations += 1;
     }
@@ -145,10 +210,10 @@ export class ServerCache {
   }
 
   /**
-   * Removes all live entries whose keys start with `prefix`.
+   * Removes all live entries whose keys start with `prefix` from L1 and L2.
    * An empty prefix is ignored and returns `0` to prevent accidental wipes.
    */
-  invalidateByPrefix(prefix: string): number {
+  async invalidateByPrefix(prefix: string): Promise<number> {
     if (prefix.length === 0) {
       return 0;
     }
@@ -161,18 +226,34 @@ export class ServerCache {
       this.cache.delete(key);
     }
 
-    const removed = matchingKeys.length;
+    const l1Removed = matchingKeys.length;
+    const backingStore = this.backingStore;
+    const l2Removed =
+      backingStore !== undefined
+        ? await this.runBackingStoreOp(
+            "deleteByPrefix",
+            () => backingStore.deleteByPrefix(prefix),
+            0,
+          )
+        : 0;
+    const removed = Math.max(l1Removed, l2Removed);
     this.invalidations += removed;
     return removed;
   }
 
   /**
-   * Removes all entries from the cache and records live removals as invalidations.
+   * Removes all entries from L1 and L2 caches and records removals as invalidations.
    */
-  clear(): void {
+  async clear(): Promise<void> {
     this.cache.purgeStale();
-    this.invalidations += this.cache.size;
+    const l1Removed = this.cache.size;
     this.cache.clear();
+    const backingStore = this.backingStore;
+    const l2Removed =
+      backingStore !== undefined
+        ? await this.runBackingStoreOp("clear", () => backingStore.clear(), 0)
+        : 0;
+    this.invalidations += Math.max(l1Removed, l2Removed);
   }
 
   /**
@@ -202,6 +283,9 @@ export function getServerCache(): ServerCache {
   if (!globalThis.__recipeFinderServerCache) {
     globalThis.__recipeFinderServerCache = new ServerCache({
       maxEntries: DEFAULT_MAX_ENTRIES,
+      backingStore: isNetlifyBlobsEnvironment()
+        ? createNetlifyBlobsStore()
+        : undefined,
     });
   }
   return globalThis.__recipeFinderServerCache;

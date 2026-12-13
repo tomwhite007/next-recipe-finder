@@ -1355,7 +1355,7 @@ describe("TheMealDB service layer", () => {
   });
 
   describe("cache invalidation and top-level helpers", () => {
-    it("invalidates mealdb keys by prefix and removes single meals", () => {
+    it("invalidates mealdb keys by prefix and removes single meals", async () => {
       const cache = new ServerCache();
       cache.set("other:feature", "keep-me", 60_000);
       cache.set(CACHE_KEY_PREFIXES.categories, ["Beef"], 60_000);
@@ -1365,16 +1365,16 @@ describe("TheMealDB service layer", () => {
 
       const service = createMealDbService({ cache });
 
-      expect(service.invalidateMeal("bad-id")).toBe(false);
-      expect(service.invalidateMeal("52772")).toBe(true);
-      expect(service.invalidateMeal("52772")).toBe(false);
+      expect(await service.invalidateMeal("bad-id")).toBe(false);
+      expect(await service.invalidateMeal("52772")).toBe(true);
+      expect(await service.invalidateMeal("52772")).toBe(false);
       expect(cache.get(`${CACHE_KEY_PREFIXES.detail}52772`)).toBeUndefined();
 
-      expect(service.invalidateCache(CACHE_KEY_PREFIXES.filterCategory)).toBe(
-        2,
-      );
+      expect(
+        await service.invalidateCache(CACHE_KEY_PREFIXES.filterCategory),
+      ).toBe(2);
       expect(cache.get(CACHE_KEY_PREFIXES.categories)).toEqual(["Beef"]);
-      expect(service.invalidateCache()).toBe(1);
+      expect(await service.invalidateCache()).toBe(1);
       expect(cache.get("other:feature")).toBe("keep-me");
     });
 
@@ -1421,8 +1421,8 @@ describe("TheMealDB service layer", () => {
         expect(await getAreas()).toEqual({ ok: true, data: ["Greek"] });
         expect((await searchAndFilterMeals({ search: "lamb" })).ok).toBe(true);
         expect((await getMealById("52800")).ok).toBe(true);
-        expect(invalidateMealById("52800")).toBe(true);
-        expect(invalidateMealDbCache()).toBe(3);
+        expect(await invalidateMealById("52800")).toBe(true);
+        expect(await invalidateMealDbCache()).toBe(3);
 
         const isolatedOptions = {
           cache: new ServerCache(),
@@ -1432,7 +1432,7 @@ describe("TheMealDB service layer", () => {
           ok: true,
           data: ["Seafood"],
         });
-        expect(invalidateMealDbCache(undefined, isolatedOptions)).toBe(1);
+        expect(await invalidateMealDbCache(undefined, isolatedOptions)).toBe(1);
       } finally {
         globalThis.fetch = originalFetch;
       }

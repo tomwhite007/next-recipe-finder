@@ -1,7 +1,11 @@
 /** @jest-environment node */
 
 import type { ServerResponse } from "node:http";
-import { setNoStoreHeaders, setPublicCacheHeaders } from "./cacheHeaders";
+import {
+  NETLIFY_VARY_HEADER,
+  setNoStoreHeaders,
+  setPublicCacheHeaders,
+} from "./cacheHeaders";
 
 function createMockResponse() {
   const headers: Record<string, string> = {};
@@ -25,6 +29,7 @@ describe("HTTP cache header helpers", () => {
       "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
       "Netlify-CDN-Cache-Control":
         "public, durable, s-maxage=3600, stale-while-revalidate=86400",
+      "Netlify-Vary": NETLIFY_VARY_HEADER,
     });
   });
 
@@ -37,6 +42,7 @@ describe("HTTP cache header helpers", () => {
       "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
       "Netlify-CDN-Cache-Control":
         "public, durable, s-maxage=60, stale-while-revalidate=300",
+      "Netlify-Vary": NETLIFY_VARY_HEADER,
     });
   });
 

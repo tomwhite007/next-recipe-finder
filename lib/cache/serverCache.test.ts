@@ -1,12 +1,53 @@
 /** @jest-environment node */
 
+import type {
+  BackingCacheEntry,
+  CacheBackingStore,
+} from "./netlifyBlobsStore";
 import {
   DEFAULT_MAX_ENTRIES,
   ServerCache,
   getServerCache,
 } from "./serverCache";
 
+function createInMemoryBackingStore(): {
+  store: CacheBackingStore;
+  entries: Map<string, BackingCacheEntry<unknown>>;
+} {
+  const entries = new Map<string, BackingCacheEntry<unknown>>();
+  const store: CacheBackingStore = {
+    async get<T>(key: string) {
+      const entry = entries.get(key);
+      return entry as BackingCacheEntry<T> | undefined;
+    },
+    async set<T>(key: string, entry: BackingCacheEntry<T>) {
+      entries.set(key, entry);
+    },
+    async delete(key: string) {
+      return entries.delete(key);
+    },
+    async deleteByPrefix(prefix: string) {
+      let removed = 0;
+      for (const key of [...entries.keys()]) {
+        if (key.startsWith(prefix)) {
+          entries.delete(key);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
+    async clear() {
+      const removed = entries.size;
+      entries.clear();
+      return removed;
+    },
+  };
+  return { store, entries };
+}
+
 describe("ServerCache", () => {
+  const originalNetlify = process.env.NETLIFY;
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
@@ -14,7 +55,13 @@ describe("ServerCache", () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
     delete globalThis.__recipeFinderServerCache;
+    if (originalNetlify === undefined) {
+      delete process.env.NETLIFY;
+    } else {
+      process.env.NETLIFY = originalNetlify;
+    }
   });
 
   describe("option validation", () => {
@@ -239,12 +286,12 @@ describe("ServerCache", () => {
   });
 
   describe("invalidation strategies", () => {
-    it("invalidates a single key and tracks invalidations", () => {
+    it("invalidates a single key and tracks invalidations", async () => {
       const cache = new ServerCache();
       cache.set("meal:1", "Pie", 60_000);
 
-      expect(cache.invalidate("meal:1")).toBe(true);
-      expect(cache.invalidate("meal:1")).toBe(false);
+      expect(await cache.invalidate("meal:1")).toBe(true);
+      expect(await cache.invalidate("meal:1")).toBe(false);
       expect(cache.get("meal:1")).toBeUndefined();
       expect(cache.getStats()).toMatchObject({
         size: 0,
@@ -252,7 +299,7 @@ describe("ServerCache", () => {
       });
     });
 
-    it("invalidates only live keys matching a non-empty prefix and ignores an empty prefix", () => {
+    it("invalidates only live keys matching a non-empty prefix and ignores an empty prefix", async () => {
       const cache = new ServerCache();
       cache.set("filter:c:beef", ["1"], 60_000);
       cache.set("filter:a:italian", ["2"], 60_000);
@@ -261,10 +308,10 @@ describe("ServerCache", () => {
 
       jest.advanceTimersByTime(600);
 
-      expect(cache.invalidateByPrefix("")).toBe(0);
+      expect(await cache.invalidateByPrefix("")).toBe(0);
       expect(cache.getStats().size).toBe(3);
 
-      const removed = cache.invalidateByPrefix("filter:");
+      const removed = await cache.invalidateByPrefix("filter:");
       expect(removed).toBe(2);
       expect(cache.get("filter:c:beef")).toBeUndefined();
       expect(cache.get("filter:a:italian")).toBeUndefined();
@@ -275,14 +322,14 @@ describe("ServerCache", () => {
       });
     });
 
-    it("clears all live entries and adds only live removals to invalidations", () => {
+    it("clears all live entries and adds only live removals to invalidations", async () => {
       const cache = new ServerCache();
       cache.set("live-1", "a", 60_000);
       cache.set("live-2", "b", 60_000);
       cache.set("stale-1", "c", 500);
 
       jest.advanceTimersByTime(600);
-      cache.clear();
+      await cache.clear();
 
       expect(cache.get("live-1")).toBeUndefined();
       expect(cache.get("live-2")).toBeUndefined();
@@ -290,6 +337,168 @@ describe("ServerCache", () => {
         size: 0,
         invalidations: 2,
       });
+    });
+  });
+
+  describe("backing store (L2) integration", () => {
+    it("hydrates L1 with remaining TTL on L2 hit without calling fetcher or re-reading L2", async () => {
+      let currentTime = 10_000;
+      const { store, entries } = createInMemoryBackingStore();
+      const getSpy = jest.spyOn(store, "get");
+      const setSpy = jest.spyOn(store, "set");
+      entries.set("mealdb:categories", {
+        value: ["Beef", "Seafood"],
+        expiresAt: 15_000,
+      });
+
+      const cache = new ServerCache({
+        now: () => currentTime,
+        backingStore: store,
+      });
+      const fetcher = jest.fn(async () => ["Unused"]);
+
+      const first = await cache.getOrSet("mealdb:categories", fetcher, {
+        ttlMs: 60_000,
+      });
+      expect(first).toEqual(["Beef", "Seafood"]);
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(setSpy).not.toHaveBeenCalled();
+
+      // Second read hits L1 directly without touching L2.
+      currentTime = 14_999;
+      const second = await cache.getOrSet("mealdb:categories", fetcher, {
+        ttlMs: 60_000,
+      });
+      expect(second).toEqual(["Beef", "Seafood"]);
+      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(cache.getStats().hits).toBe(2);
+
+      // Once remaining TTL expires, L1 expires and L2 entry is stale.
+      currentTime = 15_001;
+      expect(cache.get("mealdb:categories")).toBeUndefined();
+      fetcher.mockResolvedValueOnce(["Fresh"]);
+      expect(
+        await cache.getOrSet("mealdb:categories", fetcher, { ttlMs: 60_000 }),
+      ).toEqual(["Fresh"]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(setSpy).toHaveBeenCalledWith("mealdb:categories", {
+        value: ["Fresh"],
+        expiresAt: 75_001,
+      });
+    });
+
+    it("falls through to fetcher when L2 returns an already-expired entry", async () => {
+      const { store, entries } = createInMemoryBackingStore();
+      entries.set("mealdb:stale", {
+        value: ["Old"],
+        expiresAt: 1_000,
+      });
+
+      const cache = new ServerCache({ now: () => 1_000, backingStore: store });
+      const fetcher = jest.fn(async () => ["Fresh"]);
+
+      await expect(
+        cache.getOrSet("mealdb:stale", fetcher, { ttlMs: 5_000 }),
+      ).resolves.toEqual(["Fresh"]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(entries.get("mealdb:stale")).toEqual({
+        value: ["Fresh"],
+        expiresAt: 6_000,
+      });
+    });
+
+    it("skips L2 writes when ttlMs is 0 or shouldCache returns false", async () => {
+      const { store, entries } = createInMemoryBackingStore();
+      const setSpy = jest.spyOn(store, "set");
+      const cache = new ServerCache({ now: () => 1_000, backingStore: store });
+
+      await cache.getOrSet("zero-ttl", async () => "x", { ttlMs: 0 });
+      await cache.getOrSet("opt-out", async () => [], {
+        ttlMs: 60_000,
+        shouldCache: (items) => items.length > 0,
+      });
+
+      expect(setSpy).not.toHaveBeenCalled();
+      expect(entries.size).toBe(0);
+    });
+
+    it("invalidates and clears across both cold-L1 and warm-L1+L2 without double-counting", async () => {
+      const { store, entries } = createInMemoryBackingStore();
+      entries.set("mealdb:detail:1", { value: "One", expiresAt: 60_000 });
+      entries.set("mealdb:filter:a", { value: "A", expiresAt: 60_000 });
+      entries.set("mealdb:filter:b", { value: "B", expiresAt: 60_000 });
+
+      const cache = new ServerCache({ now: () => 1_000, backingStore: store });
+      // Warm only one entry in L1 to test Math.max(l1Removed, l2Removed).
+      cache.set("mealdb:filter:a", "A", 60_000);
+
+      expect(await cache.invalidate("mealdb:detail:1")).toBe(true);
+      expect(await cache.invalidate("mealdb:detail:1")).toBe(false);
+      expect(await cache.invalidateByPrefix("mealdb:filter:")).toBe(2);
+      expect(entries.size).toBe(0);
+
+      await cache.getOrSet("mealdb:categories", async () => ["Beef"], {
+        ttlMs: 60_000,
+      });
+      expect(entries.size).toBe(1);
+      await cache.clear();
+      expect(entries.size).toBe(0);
+      expect(cache.getStats()).toMatchObject({
+        size: 0,
+        invalidations: 4,
+      });
+    });
+
+    it("logs PII-safe warnings and falls back to L1 when backing store operations fail", async () => {
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const failingStore: CacheBackingStore = {
+        async get() {
+          throw new Error("secret-query-should-not-appear");
+        },
+        async set() {
+          throw "non-error-failure";
+        },
+        async delete() {
+          throw new TypeError("delete failed");
+        },
+        async deleteByPrefix() {
+          throw new Error("list failed");
+        },
+        async clear() {
+          throw new Error("clear failed");
+        },
+      };
+
+      const cache = new ServerCache({
+        now: () => 1_000,
+        backingStore: failingStore,
+      });
+
+      const fetched = await cache.getOrSet(
+        "mealdb:search:chicken",
+        async () => ["Chicken"],
+        { ttlMs: 60_000 },
+      );
+      expect(fetched).toEqual(["Chicken"]);
+      expect(cache.get("mealdb:search:chicken")).toEqual(["Chicken"]);
+
+      expect(await cache.invalidate("mealdb:search:chicken")).toBe(true);
+      cache.set("mealdb:filter:c:beef", ["Beef"], 60_000);
+      expect(await cache.invalidateByPrefix("mealdb:filter:")).toBe(1);
+      cache.set("mealdb:other", "x", 60_000);
+      await cache.clear();
+
+      expect(warnSpy).toHaveBeenCalledTimes(5);
+      for (const call of warnSpy.mock.calls) {
+        const serialised = JSON.stringify(call);
+        expect(serialised).not.toContain("chicken");
+        expect(serialised).not.toContain("secret-query-should-not-appear");
+      }
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[cache] Backing store operation failed; falling back to in-memory cache.",
+        { operation: "set", error: "UnknownError" },
+      );
     });
   });
 
@@ -303,6 +512,27 @@ describe("ServerCache", () => {
       expect(globalThis.__recipeFinderServerCache).toBe(first);
       expect(second.get("categories:all")).toEqual(["Beef", "Seafood"]);
       expect(second.getStats().maxEntries).toBe(DEFAULT_MAX_ENTRIES);
+    });
+
+    it("wires the Netlify Blobs backing store automatically when running on Netlify", async () => {
+      process.env.NETLIFY = "true";
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+      const cache = getServerCache();
+      const fetcher = jest.fn(async () => ["Beef"]);
+      // Outside a live Netlify runtime, @netlify/blobs throws MissingBlobsEnvironmentError,
+      // which ServerCache catches and degrades gracefully to L1 without throwing.
+      await expect(
+        cache.getOrSet("mealdb:categories", fetcher, { ttlMs: 60_000 }),
+      ).resolves.toEqual(["Beef"]);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[cache] Backing store operation failed; falling back to in-memory cache.",
+        expect.objectContaining({
+          operation: "get",
+          error: "MissingBlobsEnvironmentError",
+        }),
+      );
     });
   });
 });
