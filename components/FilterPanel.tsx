@@ -1,8 +1,9 @@
-import { useId, useState, type SyntheticEvent } from "react";
+import { useId, useState, type RefObject, type SyntheticEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { RECIPE_SEARCH_FORM_ID } from "@/components/SearchBar";
 import { useIsLg } from "@/hooks/useIsLg";
-import { buildFilterUrl } from "@/lib/utils";
+import { buildFilterUrl, removeFromArray } from "@/lib/utils";
 
 /**
  * Props for the {@link FilterPanel} component.
@@ -12,16 +13,14 @@ export interface FilterPanelProps {
   categories: readonly string[];
   /** Available canonical meal areas/cuisines. */
   areas: readonly string[];
-  /** Currently selected category filter values. */
+  /** Currently committed category filter values from SSR/URL props. */
   selectedCategories: readonly string[];
-  /** Currently selected area filter values. */
+  /** Currently committed area filter values from SSR/URL props. */
   selectedAreas: readonly string[];
-  /** Called when a category checkbox is toggled. */
-  onToggleCategory: (category: string) => void;
-  /** Called when an area checkbox is toggled. */
-  onToggleArea: (area: string) => void;
-  /** Active search query preserved in the `"Clear all"` link. */
+  /** Active committed search query used as fallback and in the `"Clear all"` link. */
   searchQuery?: string;
+  /** Optional ref to the search input so unsaved draft search text is preserved on filter toggle. */
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   /** HTML form `id` targeted via `form={formId}` (ADR-002). */
   formId?: string;
   /** Whether the URL contains raw category/area parameters (even if unmatched). */
@@ -30,31 +29,81 @@ export interface FilterPanelProps {
 
 /**
  * Controlled progressive multi-select category and cuisine/area filter panel.
- * Associates every checkbox and the `<noscript>` submit button with the unified
- * search `GET` form via `form={formId}` (ADR-002), renders open on desktop SSR,
- * and collapses inside a native `<details>` disclosure on mobile viewports.
+ * Owns optimistic checkbox state, pulls any unsaved search draft from
+ * `searchInputRef` on click, associates every checkbox and the `<noscript>`
+ * submit button with the unified search `GET` form via `form={formId}` (ADR-002),
+ * renders open on desktop SSR, and collapses inside a native `<details>`
+ * disclosure on mobile viewports.
  */
 export default function FilterPanel({
   categories,
   areas,
   selectedCategories,
   selectedAreas,
-  onToggleCategory,
-  onToggleArea,
   searchQuery = "",
+  searchInputRef,
   formId = RECIPE_SEARCH_FORM_ID,
   hasRawFilterParams = false,
 }: FilterPanelProps) {
+  const router = useRouter();
   const idPrefix = useId();
   const isLg = useIsLg();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const committedKey = JSON.stringify([selectedCategories, selectedAreas]);
+  const [prevCommittedKey, setPrevCommittedKey] = useState(committedKey);
+  const [optimisticCategories, setOptimisticCategories] = useState<string[]>(
+    () => [...selectedCategories],
+  );
+  const [optimisticAreas, setOptimisticAreas] = useState<string[]>(() => [
+    ...selectedAreas,
+  ]);
+
+  if (committedKey !== prevCommittedKey) {
+    setPrevCommittedKey(committedKey);
+    setOptimisticCategories([...selectedCategories]);
+    setOptimisticAreas([...selectedAreas]);
+  }
+
+  const navigateWithFilters = (
+    nextCategories: readonly string[],
+    nextAreas: readonly string[],
+  ) => {
+    const currentSearch = searchInputRef?.current?.value ?? searchQuery;
+    const nextUrl = buildFilterUrl({
+      searchQuery: currentSearch,
+      categories: nextCategories,
+      areas: nextAreas,
+    });
+
+    void router.push(nextUrl, undefined, { scroll: false });
+  };
+
+  const handleToggleCategory = (category: string) => {
+    const nextCategories = optimisticCategories.includes(category)
+      ? removeFromArray(optimisticCategories, category)
+      : [...optimisticCategories, category];
+
+    setOptimisticCategories(nextCategories);
+    navigateWithFilters(nextCategories, optimisticAreas);
+  };
+
+  const handleToggleArea = (area: string) => {
+    const nextAreas = optimisticAreas.includes(area)
+      ? removeFromArray(optimisticAreas, area)
+      : [...optimisticAreas, area];
+
+    setOptimisticAreas(nextAreas);
+    navigateWithFilters(optimisticCategories, nextAreas);
+  };
+
   const isOpen = isLg ? true : mobileOpen;
-  const activeFilterCount = selectedCategories.length + selectedAreas.length;
+  const activeFilterCount =
+    optimisticCategories.length + optimisticAreas.length;
   const showClearAll = activeFilterCount > 0 || hasRawFilterParams;
   const clearFiltersUrl = buildFilterUrl({ searchQuery });
 
-  const handleToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+  const handleDetailsToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
     if (!isLg) {
       setMobileOpen(event.currentTarget.open);
     }
@@ -65,7 +114,7 @@ export default function FilterPanel({
       aria-label="Filter meals"
       className="bg-white rounded-lg border border-gray-200 shadow-sm"
     >
-      <details open={isOpen} onToggle={handleToggle} className="group">
+      <details open={isOpen} onToggle={handleDetailsToggle} className="group">
         <summary className="lg:hidden flex items-center justify-between gap-2 px-5 py-4 min-h-11 font-semibold text-gray-900 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-lg">
           <span>
             Filters
@@ -111,22 +160,22 @@ export default function FilterPanel({
             legend="Category"
             name="category"
             options={categories}
-            selectedValues={selectedCategories}
+            selectedValues={optimisticCategories}
             formId={formId}
             idPrefix={`${idPrefix}-category`}
             emptyMessage="No categories available."
-            onToggleOption={onToggleCategory}
+            onToggleOption={handleToggleCategory}
           />
 
           <FilterCheckboxGroup
             legend="Cuisine / Area"
             name="area"
             options={areas}
-            selectedValues={selectedAreas}
+            selectedValues={optimisticAreas}
             formId={formId}
             idPrefix={`${idPrefix}-area`}
             emptyMessage="No cuisines or areas available."
-            onToggleOption={onToggleArea}
+            onToggleOption={handleToggleArea}
           />
 
           <noscript>

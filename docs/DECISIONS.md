@@ -10,6 +10,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 | [ADR-004](#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication) | Two-path search and filter composition with scoped deduplication | Accepted |
 | [ADR-005](#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis) | Bounded in-memory cache adapter via `lru-cache` (simulating Redis) | Accepted |
 | [ADR-006](#adr-006-side-by-side-11-recipe-detail-header-matching-themealdbs-700700-image-ceiling) | Side-by-side 1:1 recipe detail header matching TheMealDB's 700×700 image ceiling | Accepted |
+| [ADR-007](#adr-007-colocated-form-state-with-ref-and-formdata-coordination) | Colocated form state with ref-and-`FormData` coordination | Accepted |
 
 ---
 
@@ -40,7 +41,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 - **Trade-offs & Consequences:**
   - Delivers single-pass no-JS and JS-enabled UX ("what you see in the controls is what you submit") with zero hidden-input duplication.
   - Preserves crisp semantic landmarks (`<search>`, `<aside aria-label="Filter meals">`, `<section aria-label="Search results">`), 1:1 visual/DOM Tab order, and zero `display: contents` AOM risk.
-  - Couples `FilterPanel` to `SearchBar`'s shared `formId` prop; because `jsdom` has incomplete support for `new FormData(form)` collecting external controls via `form="..."` and does not parse `<noscript>` children as live interactive DOM, Jest/RTL unit tests assert `form={formId}` attributes, roles, and labels on `FilterPanel`, while real cross-element form submission (from both `"Search"` and `<noscript>` `"Apply Filters"`, with JS enabled and `javaScriptEnabled: false`) is verified in a real browser / Playwright.
+  - Couples `FilterPanel` to `SearchBar`'s shared `formId` prop; because `jsdom` does not parse `<noscript>` children as live interactive DOM, Jest/RTL unit tests assert `form={formId}` attributes, roles, labels, and `FormData` collection across external `form={formId}` controls, while real cross-element form submission (from both `"Search"` and `<noscript>` `"Apply Filters"`, with JS enabled and `javaScriptEnabled: false`) is verified in a real browser / Playwright.
   - Submitting filters with an empty search input in no-JS mode emits `search=` in the query string, which `parseSearchParams` normalises away.
 - **Reversal Guide (Converting to Separate Forms + `<input type="hidden">`):**
   The URL contract (`GET /?search=...&category=...&area=...`), `getServerSideProps`, `lib/domain/*`, `lib/cache/*`, `lib/services/mealdb.ts`, `ActiveFilters`, `Pagination`, and `/meals/[id]` remain completely untouched. To reverse this decision:
@@ -133,3 +134,23 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - Below `640px`, the stacked photo fills the card cleanly without vertical sprawl (`<= 384px` tall, `<= 606px` wide, staying below `700px` CSS width and consistent with mobile `MealCard` rendering).
   - Satisfies `REQUIREMENTS.md` 5.2 (*"Display full-size meal image"*) by showing the complete, uncropped full-resolution image rather than a cropped banner or `/preview` thumbnail, whilst preserving `320px` mobile reflow.
   - Trades away a full-bleed widescreen hero for a compact editorial header, and cannot recover detail that is absent in low-resolution upstream uploads such as meal `53281`.
+
+---
+
+## ADR-007: Colocated Form State with Ref-and-`FormData` Coordination
+
+- **Status:** Accepted
+- **Context:** `SearchBar` and `FilterPanel` must preserve unsaved draft search text when a user toggles filter checkboxes and accumulate rapid consecutive checkbox clicks before `getServerSideProps` returns updated URL props. Lifting shared search/filter state into `pages/index.tsx` (`Home`) via a shared hook causes every keystroke or checkbox toggle to re-render `Home`, the untouched sibling control, `ActiveFilters`, up to 12 `MealCard` components, and `Pagination`—or otherwise requires `React.memo`, `useCallback`, and ref-synchronisation ceremony to prevent those re-renders.
+- **Decision:** Colocate each control's client state inside the component that owns it and coordinate across the two siblings using a single DOM ref and native HTML5 `FormData`:
+  - **`components/SearchBar.tsx`:** Owns `draftSearch` via `useState` (re-synchronising during render when the committed `searchQuery` prop changes), attaches an optional `inputRef` to `<input type="search">`, and on JS submit reads checked external `category` and `area` controls via `new FormData(event.currentTarget)` (building directly on ADR-002's `form={formId}` association) before calling `router.push(..., { scroll: false })`.
+  - **`components/FilterPanel.tsx`:** Owns `optimisticCategories` and `optimisticAreas` via `useState` (re-synchronising during render when committed `selectedCategories` / `selectedAreas` props change), reads `searchInputRef?.current?.value ?? searchQuery` strictly inside its checkbox `onChange` handler (never during render), updates optimistic state, and calls `router.push(..., { scroll: false })`.
+  - **`pages/index.tsx` (`Home`):** Remains stateless with respect to form inputs, creating `const searchInputRef = useRef<HTMLInputElement>(null)` and passing it to both `SearchBar` and `FilterPanel`.
+- **Alternatives Considered:**
+  - *Lifted shared view-model hook (`useFilterForm`) in `Home` (plain, or paired with `React.memo`, `useCallback`, ref-backed handlers, and a `children`-slot wrapper):* Either re-renders unrelated homepage and sibling components on every keystroke, or adds memoisation and ref-synchronisation complexity unnecessary for ~43 checkboxes and 12 cards.
+  - *Fully uncontrolled inputs (`defaultValue` / `defaultChecked`) with `form.requestSubmit()`:* Eliminates React form state altogether, but requires imperative `useEffect` DOM syncing (`querySelectorAll`) to update checkboxes on external URL resets (`"Clear all"`, `ActiveFilters` badge removal, or browser Back/Forward) without stealing keyboard focus via `key` remounts.
+  - *External micro-store (`useSyncExternalStore`):* Over-engineered for a single search input and two checkbox groups.
+- **Trade-offs & Consequences:**
+  - Isolates keystroke re-renders to `SearchBar` and checkbox re-renders to `FilterPanel`, leaving `Home` and the search results subtree untouched until SSR responds—without `React.memo`, `useCallback`, or `useEffect` DOM mutations.
+  - Keeps both components 100% controlled internally, preserving immediate optimistic mobile summary counts (`Filters (N active)`), `"Clear all"` visibility, and keyboard focus across external resets.
+  - Introduces a narrow, read-only DOM ref bridge (`searchInputRef`, read strictly inside event handlers to satisfy React 19 `react-hooks/refs`) with a clean fallback to committed `searchQuery` when `FilterPanel` is rendered standalone.
+  - Couples `SearchBar` and `FilterPanel` directly to `next/router`'s `useRouter` for client-side navigation (readily mocked in Jest and consistent with `FilterPanel`'s existing `useIsLg` hook usage).

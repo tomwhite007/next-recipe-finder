@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
@@ -5,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { useRouter } from "next/router";
 import FilterPanel from "@/components/FilterPanel";
 import SearchBar, { RECIPE_SEARCH_FORM_ID } from "@/components/SearchBar";
-import { useFilterForm } from "@/hooks/useFilterForm";
 import { useIsLg } from "@/hooks/useIsLg";
 
 jest.mock("next/router", () => ({
@@ -23,31 +23,29 @@ interface FilterFormHarnessProps {
   categories: readonly string[];
   areas: readonly string[];
   initialSearch?: string;
+  initialCategories?: readonly string[];
+  initialAreas?: readonly string[];
 }
 
 function FilterFormHarness({
   categories,
   areas,
   initialSearch = "",
+  initialCategories = [],
+  initialAreas = [],
 }: FilterFormHarnessProps) {
-  const { values, setSearch, toggleCategory, toggleArea, submitSearch } =
-    useFilterForm({ initialSearch });
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   return (
     <>
-      <SearchBar
-        value={values.search}
-        onChange={setSearch}
-        onSubmit={submitSearch}
-      />
+      <SearchBar searchQuery={initialSearch} inputRef={searchInputRef} />
       <FilterPanel
         categories={categories}
         areas={areas}
-        selectedCategories={values.categories}
-        selectedAreas={values.areas}
-        onToggleCategory={toggleCategory}
-        onToggleArea={toggleArea}
+        selectedCategories={initialCategories}
+        selectedAreas={initialAreas}
         searchQuery={initialSearch}
+        searchInputRef={searchInputRef}
       />
     </>
   );
@@ -69,8 +67,6 @@ describe("FilterPanel", () => {
         areas={["Antiguan, Barbudan", "Italian"]}
         selectedCategories={[]}
         selectedAreas={["Antiguan, Barbudan"]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
       />,
     );
 
@@ -100,10 +96,8 @@ describe("FilterPanel", () => {
     expect(areaCheckbox).toBeChecked();
   });
 
-  it("invokes onToggleCategory and onToggleArea when checkboxes are clicked", async () => {
+  it("optimistically updates checkboxes and navigates via router.push when clicked", async () => {
     const user = userEvent.setup();
-    const onToggleCategory = jest.fn();
-    const onToggleArea = jest.fn();
 
     render(
       <FilterPanel
@@ -111,26 +105,37 @@ describe("FilterPanel", () => {
         areas={["Antiguan, Barbudan", "Italian"]}
         selectedCategories={["Beef"]}
         selectedAreas={[]}
-        onToggleCategory={onToggleCategory}
-        onToggleArea={onToggleArea}
+        searchQuery="stew"
       />,
     );
 
     await user.click(screen.getByRole("checkbox", { name: "Seafood" }));
-    expect(onToggleCategory).toHaveBeenCalledWith("Seafood");
+    expect(screen.getByRole("checkbox", { name: "Seafood" })).toBeChecked();
+    expect(pushMock).toHaveBeenLastCalledWith(
+      "/?search=stew&category=Beef&category=Seafood",
+      undefined,
+      { scroll: false },
+    );
 
     await user.click(
       screen.getByRole("checkbox", { name: "Antiguan, Barbudan" }),
     );
-    expect(onToggleArea).toHaveBeenCalledWith("Antiguan, Barbudan");
+    expect(
+      screen.getByRole("checkbox", { name: "Antiguan, Barbudan" }),
+    ).toBeChecked();
+    expect(pushMock).toHaveBeenLastCalledWith(
+      "/?search=stew&category=Beef&category=Seafood&area=Antiguan%2C+Barbudan",
+      undefined,
+      { scroll: false },
+    );
   });
 
-  it("preserves draft search text and accumulates rapid filter clicks when wired via useFilterForm", async () => {
+  it("preserves draft search text, accumulates rapid filter clicks, and includes optimistic filters on Search submit", async () => {
     const user = userEvent.setup();
     render(
       <FilterFormHarness
         categories={["Chicken", "Seafood"]}
-        areas={["French"]}
+        areas={["Antiguan, Barbudan", "French"]}
         initialSearch="soup"
       />,
     );
@@ -141,9 +146,11 @@ describe("FilterPanel", () => {
     await user.clear(searchInput);
     await user.type(searchInput, "pasta");
 
-    await user.click(screen.getByRole("checkbox", { name: "French" }));
+    await user.click(
+      screen.getByRole("checkbox", { name: "Antiguan, Barbudan" }),
+    );
     expect(pushMock).toHaveBeenLastCalledWith(
-      "/?search=pasta&area=French",
+      "/?search=pasta&area=Antiguan%2C+Barbudan",
       undefined,
       { scroll: false },
     );
@@ -151,10 +158,46 @@ describe("FilterPanel", () => {
     // Toggling another filter before SSR props change preserves both selections and draft search.
     await user.click(screen.getByRole("checkbox", { name: "Chicken" }));
     expect(pushMock).toHaveBeenLastCalledWith(
-      "/?search=pasta&category=Chicken&area=French",
+      "/?search=pasta&category=Chicken&area=Antiguan%2C+Barbudan",
       undefined,
       { scroll: false },
     );
+
+    // Submitting SearchBar reads checked external checkboxes via FormData.
+    await user.type(searchInput, " bake");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(pushMock).toHaveBeenLastCalledWith(
+      "/?search=pasta+bake&category=Chicken&area=Antiguan%2C+Barbudan",
+      undefined,
+      { scroll: false },
+    );
+  });
+
+  it("re-synchronises optimistic checkbox state when committed SSR props change externally", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <FilterPanel
+        categories={["Beef", "Chicken"]}
+        areas={["French"]}
+        selectedCategories={["Beef"]}
+        selectedAreas={[]}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: "Chicken" }));
+    expect(screen.getByRole("checkbox", { name: "Chicken" })).toBeChecked();
+
+    rerender(
+      <FilterPanel
+        categories={["Beef", "Chicken"]}
+        areas={["French"]}
+        selectedCategories={[]}
+        selectedAreas={[]}
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: "Beef" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Chicken" })).not.toBeChecked();
   });
 
   it("shows Clear all for active or raw filter params and preserves searchQuery in its href", () => {
@@ -164,8 +207,6 @@ describe("FilterPanel", () => {
         areas={["Italian"]}
         selectedCategories={[]}
         selectedAreas={[]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
         searchQuery="pasta"
       />,
     );
@@ -177,8 +218,6 @@ describe("FilterPanel", () => {
         areas={["Italian"]}
         selectedCategories={["Beef"]}
         selectedAreas={[]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
         searchQuery="pasta"
       />,
     );
@@ -193,8 +232,6 @@ describe("FilterPanel", () => {
         areas={["Italian"]}
         selectedCategories={[]}
         selectedAreas={[]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
         hasRawFilterParams={true}
       />,
     );
@@ -213,8 +250,6 @@ describe("FilterPanel", () => {
         areas={["Italian"]}
         selectedCategories={["Beef"]}
         selectedAreas={[]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
       />,
     );
 
@@ -238,8 +273,6 @@ describe("FilterPanel", () => {
         areas={["Italian"]}
         selectedCategories={["Beef"]}
         selectedAreas={["Italian"]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
       />,
     );
 
@@ -256,8 +289,6 @@ describe("FilterPanel", () => {
         areas={["Italian"]}
         selectedCategories={[]}
         selectedAreas={[]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
       />,
     );
 
@@ -274,8 +305,6 @@ describe("FilterPanel", () => {
         areas={[]}
         selectedCategories={[]}
         selectedAreas={[]}
-        onToggleCategory={jest.fn()}
-        onToggleArea={jest.fn()}
       />,
     );
 

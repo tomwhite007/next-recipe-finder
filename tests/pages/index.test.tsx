@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { useRouter } from "next/router";
 import { RouteLoadingContext } from "@/components/layout/RouteLoadingContext";
@@ -301,5 +302,47 @@ describe("Home page", () => {
     expect(
       within(alert).queryByRole("link", { name: "Clear search and filters" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("navigates with combined draft search and filter selections whilst keeping the results section intact", async () => {
+    const user = userEvent.setup();
+    const pushMock = jest.fn().mockResolvedValue(true);
+    mockedUseRouter.mockReturnValue({
+      push: pushMock,
+      replace: jest.fn().mockResolvedValue(true),
+    });
+
+    render(
+      <Home
+        {...makeProps({
+          meals: makeMeals(2),
+          totalMeals: 2,
+          currentPage: 1,
+          totalPages: 1,
+          hasActiveQuery: true,
+          currentUrl: "/?search=chicken",
+          searchQuery: "chicken",
+        })}
+      />,
+    );
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Search for meals",
+    });
+    await user.clear(searchInput);
+    await user.type(searchInput, "teriyaki");
+
+    expect(pushMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("checkbox", { name: "Japanese" }));
+
+    expect(pushMock).toHaveBeenCalledWith(
+      "/?search=teriyaki&area=Japanese",
+      undefined,
+      { scroll: false },
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Found 2 meals" }),
+    ).toBeInTheDocument();
   });
 });

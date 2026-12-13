@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { ServerResponse } from "node:http";
 import type { GetServerSideProps } from "next";
 import Head from "next/head";
@@ -9,7 +10,6 @@ import Pagination from "@/components/Pagination";
 import SearchBar, { RECIPE_SEARCH_FORM_ID } from "@/components/SearchBar";
 import { useIsRouteLoading } from "@/components/layout/RouteLoadingContext";
 import ErrorBanner from "@/components/ui/ErrorBanner";
-import { useFilterForm } from "@/hooks/useFilterForm";
 import type { MealCardDto } from "@/lib/domain/meal";
 import { DEFAULT_PAGE_SIZE, paginateItems } from "@/lib/domain/pagination";
 import { parseSearchParams } from "@/lib/schemas/query";
@@ -281,13 +281,7 @@ export default function Home({
   errorMessage,
   metadataErrorMessage,
 }: HomeProps) {
-  const { values, setSearch, toggleCategory, toggleArea, submitSearch } =
-    useFilterForm({
-      initialSearch: searchQuery,
-      initialCategories: selectedCategories,
-      initialAreas: selectedAreas,
-    });
-
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const pageTitle = buildPageTitle(searchQuery, hasActiveQuery, currentPage);
   const resultsSummaryText = formatResultsSummary(
     totalMeals,
@@ -318,9 +312,8 @@ export default function Home({
 
       <div className="mb-6">
         <SearchBar
-          value={values.search}
-          onChange={setSearch}
-          onSubmit={submitSearch}
+          searchQuery={searchQuery}
+          inputRef={searchInputRef}
           formId={RECIPE_SEARCH_FORM_ID}
         />
       </div>
@@ -330,11 +323,10 @@ export default function Home({
           <FilterPanel
             categories={categories}
             areas={areas}
-            selectedCategories={values.categories}
-            selectedAreas={values.areas}
-            onToggleCategory={toggleCategory}
-            onToggleArea={toggleArea}
+            selectedCategories={selectedCategories}
+            selectedAreas={selectedAreas}
             searchQuery={searchQuery}
+            searchInputRef={searchInputRef}
             formId={RECIPE_SEARCH_FORM_ID}
             hasRawFilterParams={hasRawFilterParams}
           />

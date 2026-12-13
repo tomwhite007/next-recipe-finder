@@ -1,5 +1,7 @@
-import { useId, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type RefObject } from "react";
+import { useRouter } from "next/router";
 import { MAX_SEARCH_LENGTH } from "@/lib/schemas/query";
+import { buildFilterUrl } from "@/lib/utils";
 
 /** Shared HTML form identifier associating external filter controls (ADR-002). */
 export const RECIPE_SEARCH_FORM_ID = "recipe-search-form";
@@ -8,12 +10,10 @@ export const RECIPE_SEARCH_FORM_ID = "recipe-search-form";
  * Props for the {@link SearchBar} component.
  */
 export interface SearchBarProps {
-  /** Controlled search query value. */
-  value: string;
-  /** Called whenever the user edits the search input. */
-  onChange: (nextValue: string) => void;
-  /** Called on JavaScript-enhanced form submission. */
-  onSubmit: () => void;
+  /** Committed search query from SSR/URL props used to initialise and reset draft input. */
+  searchQuery?: string;
+  /** Optional ref exposing the search `<input>` so `FilterPanel` can read draft text on click. */
+  inputRef?: RefObject<HTMLInputElement | null>;
   /** Placeholder text displayed inside the search input. */
   placeholder?: string;
   /** HTML form `id` targeted by external controls via `form={formId}`. */
@@ -23,21 +23,44 @@ export interface SearchBarProps {
 /**
  * Controlled meal search form wrapped in a native `<search>` landmark.
  * Submits via standard `GET /` without JavaScript (collecting external
- * `FilterPanel` controls via `form={formId}` per ADR-002) and delegates
- * JavaScript-enhanced submissions to the shared form view-model via `onSubmit`.
+ * `FilterPanel` controls via `form={formId}` per ADR-002) and reads
+ * `FormData` on JavaScript-enhanced submit so active/optimistic filters
+ * are included without lifting draft search state.
  */
 export default function SearchBar({
-  value,
-  onChange,
-  onSubmit,
+  searchQuery = "",
+  inputRef,
   placeholder = "Search for meals...",
   formId = RECIPE_SEARCH_FORM_ID,
 }: SearchBarProps) {
+  const router = useRouter();
   const inputId = useId();
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
+  const [draftSearch, setDraftSearch] = useState(searchQuery);
+
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
+    setDraftSearch(searchQuery);
+  }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onSubmit();
+
+    const formData = new FormData(event.currentTarget);
+    const categories = formData
+      .getAll("category")
+      .filter((entry): entry is string => typeof entry === "string");
+    const areas = formData
+      .getAll("area")
+      .filter((entry): entry is string => typeof entry === "string");
+
+    const nextUrl = buildFilterUrl({
+      searchQuery: draftSearch,
+      categories,
+      areas,
+    });
+
+    void router.push(nextUrl, undefined, { scroll: false });
   };
 
   return (
@@ -55,11 +78,12 @@ export default function SearchBar({
               Search for meals
             </label>
             <input
+              ref={inputRef}
               id={inputId}
               type="search"
               name="search"
-              value={value}
-              onChange={(event) => onChange(event.target.value)}
+              value={draftSearch}
+              onChange={(event) => setDraftSearch(event.target.value)}
               placeholder={placeholder}
               maxLength={MAX_SEARCH_LENGTH}
               enterKeyHint="search"

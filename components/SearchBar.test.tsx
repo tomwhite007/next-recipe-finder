@@ -1,18 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import { useRouter } from "next/router";
 import SearchBar, { RECIPE_SEARCH_FORM_ID } from "@/components/SearchBar";
 import { MAX_SEARCH_LENGTH } from "@/lib/schemas/query";
 
+jest.mock("next/router", () => ({
+  useRouter: jest.fn(),
+}));
+
+const mockedUseRouter = useRouter as jest.Mock;
+
 describe("SearchBar", () => {
+  const pushMock = jest.fn().mockResolvedValue(true);
+
+  beforeEach(() => {
+    pushMock.mockClear();
+    mockedUseRouter.mockReturnValue({ push: pushMock });
+  });
+
   it("renders a semantic <search> landmark and progressive GET form without hidden inputs or outline-none", () => {
     const { container } = render(
-      <SearchBar
-        value="pasta"
-        onChange={jest.fn()}
-        onSubmit={jest.fn()}
-        placeholder="Find recipes..."
-      />,
+      <SearchBar searchQuery="pasta" placeholder="Find recipes..." />,
     );
 
     const searchLandmark = container.querySelector(
@@ -39,31 +48,19 @@ describe("SearchBar", () => {
   });
 
   it("supports a custom formId prop", () => {
-    const { container } = render(
-      <SearchBar
-        value=""
-        onChange={jest.fn()}
-        onSubmit={jest.fn()}
-        formId="custom-search-form"
-      />,
-    );
+    const { container } = render(<SearchBar formId="custom-search-form" />);
     expect(container.querySelector("form#custom-search-form")).not.toBeNull();
   });
 
-  it("invokes onChange while typing and prevents default submit when calling onSubmit", async () => {
+  it("updates draft input without navigating and navigates with trimmed query on submit", async () => {
     const user = userEvent.setup();
-    const onChange = jest.fn();
-    const onSubmit = jest.fn();
-
-    const { container } = render(
-      <SearchBar value="" onChange={onChange} onSubmit={onSubmit} />,
-    );
+    const { container } = render(<SearchBar />);
 
     const input = screen.getByRole("searchbox", { name: "Search for meals" });
-    await user.type(input, "abc");
-    expect(onChange).toHaveBeenNthCalledWith(1, "a");
-    expect(onChange).toHaveBeenNthCalledWith(2, "b");
-    expect(onChange).toHaveBeenNthCalledWith(3, "c");
+    await user.type(input, "  ramen  ");
+
+    expect(input).toHaveValue("  ramen  ");
+    expect(pushMock).not.toHaveBeenCalled();
 
     const form = container.querySelector(`form#${RECIPE_SEARCH_FORM_ID}`);
     if (!form) {
@@ -76,6 +73,61 @@ describe("SearchBar", () => {
     });
     const notCancelled = fireEvent(form, submitEvent);
     expect(notCancelled).toBe(false);
-    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(pushMock).toHaveBeenCalledWith("/?search=ramen", undefined, {
+      scroll: false,
+    });
+
+    await user.clear(input);
+    await user.type(input, "   ");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(pushMock).toHaveBeenLastCalledWith("/", undefined, {
+      scroll: false,
+    });
+  });
+
+  it("collects external form={formId} checkbox values via FormData on submit", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <SearchBar searchQuery="curry" />
+        <input
+          type="checkbox"
+          name="category"
+          value="Chicken"
+          form={RECIPE_SEARCH_FORM_ID}
+          defaultChecked
+        />
+        <input
+          type="checkbox"
+          name="area"
+          value="Antiguan, Barbudan"
+          form={RECIPE_SEARCH_FORM_ID}
+          defaultChecked
+        />
+      </>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(pushMock).toHaveBeenCalledWith(
+      "/?search=curry&category=Chicken&area=Antiguan%2C+Barbudan",
+      undefined,
+      { scroll: false },
+    );
+  });
+
+  it("re-synchronises draft search value when searchQuery prop changes externally", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SearchBar searchQuery="soup" />);
+
+    const input = screen.getByRole("searchbox", { name: "Search for meals" });
+    await user.clear(input);
+    await user.type(input, "unsaved draft");
+    expect(input).toHaveValue("unsaved draft");
+
+    rerender(<SearchBar searchQuery="" />);
+    expect(input).toHaveValue("");
   });
 });
