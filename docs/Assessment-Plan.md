@@ -20,7 +20,7 @@
    - **Stretch scope cut line (Decided):**
      - **Must-Ship Core:** Blocks 0–7 + Block 7b (comprehensive `README.md` & manual accessibility/no-JS pass).
      - **Stretch Priority 1:** Block 8 — Playwright E2E (`javaScriptEnabled: false`, JS-enabled flow, `@axe-core/playwright`) backed by a lightweight, zero-dependency local `node:http` stub server via `MEALDB_API_BASE_URL`.
-     - **Stretch Priority 2:** Live Netlify deployment (`netlify.toml` + security headers + live URL in `README.md`).
+     - **Stretch Priority 2:** Live Netlify deployment (Netlify Blobs backing store for `ServerCache` + `netlify.toml` + security headers/CSP + live URL in `README.md`).
      - **Stretch Priority 3 (first to cut):** GitHub Actions CI (`.github/workflows/ci.yml`).
 
 ---
@@ -84,7 +84,7 @@ Patterns from the wider Next.js / Node / React / Accessibility community (2025�
 | **Progressive Loading UX** | **`next/router` event-driven loading state** (`routeChangeStart` / `Complete` / `Error`) with a ~150ms delay threshold (avoids spinner flash on cached clicks), `aria-busy` on the results region, and a permanently mounted `role="status"` live region (Req 3.3). | **Adopt in Assessment** | `Block 4, Block 6` |
 | **Inclusive CSS** | **`prefers-reduced-motion` & `forced-colors`:** Respect reduced motion on transitions and add `border border-transparent` on pill badges/tags so Windows High Contrast mode preserves pill boundaries. | **Adopt in Assessment** | `Block 0, Block 4, Block 5, Block 7` |
 | **Testing** | **Direct `getServerSideProps` integration tests + boundary HTTP mocking:** Test `getServerSideProps` directly with typed mock contexts (including `res.setHeader` assertions) and pass resolved props into RTL. Use an injected `fetch` or `msw/node` with `onUnhandledRequest: 'error'` (prefer injected `fetch` if MSW + Jest 30 ESM config adds friction). | **Adopt in Assessment** | `Block 3, Block 6, Block 7` |
-| **Production Scale** | Distributed cache (Redis / Netlify Blobs) across serverless functions, webhook/on-demand invalidation, `Netlify-CDN-Cache-Control: public, durable, ...` alongside `Cache-Control`, and the serverless in-memory SWR background-refresh caveat (unawaited promises may suspend after response flush). | **Document for Production** | `Block 6, Block 7, Block 7b (README.md), Block 9` |
+| **Production Scale** | Distributed cache (Netlify Blobs / Redis) across serverless functions, webhook/on-demand invalidation, `Netlify-CDN-Cache-Control: public, durable, ...` alongside `Cache-Control`, and the serverless in-memory SWR background-refresh caveat (unawaited promises may suspend after response flush). | **Adopt Netlify Blobs in Block 9a; document Redis/webhooks** | `Block 6, Block 7, Block 7b (README.md), Block 9` |
 
 ---
 
@@ -93,7 +93,7 @@ Patterns from the wider Next.js / Node / React / Accessibility community (2025�
 > **Standing Gate (Every Block):**
 > 
 > - **Decoupled Next.js 16 checks:** Run `npm run lint`, `npx tsc --noEmit`, `npm test`, and `npm run build` explicitly at the end of every block (`next build` no longer runs ESLint).
-> - **Dependency hygiene:** Honour `.npmrc` (`save-exact=true`) and verify peer-dependency compatibility before installing new packages (`zod` in Block 0/1; `@playwright/test` and `@axe-core/playwright` in Block 8).
+> - **Dependency hygiene:** Honour `.npmrc` (`save-exact=true`) and verify peer-dependency compatibility before installing new packages (`zod` in Block 0/1; `@playwright/test` and `@axe-core/playwright` in Block 8; `@netlify/blobs` in Block 9a if deploying to Netlify).
 
 ### Block 0 — Recon, Toolchain & Config Baseline
 
@@ -222,21 +222,26 @@ Patterns from the wider Next.js / Node / React / Accessibility community (2025�
   - `javaScriptEnabled: false` spec verifies desktop sidebar filters render immediately open in SSR HTML without clicking `<summary>`, tests editing Search + checking Category/Area + submitting from **both** `"Search"` and `<noscript>` `"Apply Filters"` (compensating for `jsdom`'s incomplete cross-element `FormData` support and validating ADR-002's `form="recipe-search-form"` cross-element `GET` submission), checks pagination and detail navigation without JS, and verifies mobile (`320px`) native `<summary>` collapse/expand plus WCAG 1.4.10 Reflow.
   - `@axe-core/playwright` (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) reports 0 critical/serious violations across homepage, filtered, empty, and detail states in **both JS-enabled and JS-disabled** modes.
 
-### Block 9 — Live Netlify Deployment & Optional CI Workflow *(Stretch Priorities 2 & 3)*
+### Block 9 — Live Netlify Deployment (with Netlify Blobs Cache) & Optional CI Workflow *(Stretch Priorities 2 & 3)*
 
-- **Goal:** Ship a live Netlify deployment (Stretch Priority 2) and, time permitting, a lightweight CI quality gate (Stretch Priority 3 — first to cut).
-- **Suggested Commit:** `docs(ops): add Netlify config, live URL, and optional CI workflow`
-- **Requirements Covered:** Submission Guidelines, deployment & CI readiness.
-- **Key Files:** `netlify.toml`, `.github/workflows/ci.yml` (optional), `README.md` (append live URL if deployed).
+- **Goal:** Ship a live Netlify deployment backed by a serverless-safe Netlify Blobs API cache (Stretch Priority 2) and, time permitting, a lightweight CI quality gate (Stretch Priority 3 — first to cut).
+- **Suggested Commit:** `feat(ops): add Netlify Blobs cache adapter, Netlify deployment config, and optional CI workflow`
+- **Requirements Covered:** Reqs 6.1–6.3 (distributed serverless API caching), Submission Guidelines, deployment & CI readiness.
+- **Key Files:** `lib/cache/serverCache.ts` (and/or a Netlify Blobs store adapter + unit tests), `lib/services/mealdb/index.ts` (if cache invalidation becomes `async`), `netlify.toml`, `.github/workflows/ci.yml` (optional), `docs/DECISIONS.md` (update ADR-005 / record Blobs decision), `README.md` (update caching docs and append verified live HTTPS URL).
 - **Done When:**
-  - **Priority 2 (Live Netlify Deploy):** `netlify.toml` pins Node 22 and configures security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP), alongside optional `Netlify-CDN-Cache-Control` headers; `README.md` is updated with the verified live HTTPS URL.
+  - **Priority 2 (Live Netlify Deploy & Netlify Blobs API Cache):**
+    - `@netlify/blobs` is installed (honouring `.npmrc` `save-exact=true`) and wired behind `lib/cache/` so Netlify serverless functions persist Layer 1 upstream TheMealDB cache entries across cold starts and concurrent instances.
+    - Retains `lru-cache` for zero-infrastructure local development (`npm run dev`), Jest unit tests, and offline Playwright E2E runs (and optionally as a fast warm-instance L1 in front of Netlify Blobs L2 so hot reads avoid extra Blob round-trips), selecting the Netlify Blobs store automatically in the Netlify runtime.
+    - Stores explicit `expiresAt` timestamps inside serialised Blob envelopes (since Netlify Blobs has no native per-key TTL) so tiered TTLs (`24h` metadata, `5m` queries/details) are enforced on read, updates cache invalidation methods (`invalidate`, `invalidateByPrefix`, `clear`) cleanly for async Blob operations if needed, and covers the adapter with unit tests using an injected mock Blob store.
+    - `netlify.toml` pins Node 22 LTS and configures edge security headers / CSP (permitting `https://www.youtube-nocookie.com` in `frame-src` for recipe video embeds), complementing the existing `Netlify-CDN-Cache-Control: public, durable, ...` headers in `lib/http/cacheHeaders.ts`.
+    - `docs/DECISIONS.md` and `README.md` reflect the Netlify Blobs cache architecture and include the verified live HTTPS URL.
   - **Priority 3 (GitHub Actions CI — first to cut):** `.github/workflows/ci.yml` runs `lint`, `tsc --noEmit`, `test`, `build`, and Playwright against the deterministic `node:http` stub on Node 22 LTS (ensuring runtime parity with `netlify.toml`, as local dev uses Node `26.15.0` / `@types/node@26.6.11`—avoid Node >22-only APIs throughout implementation).
 
 ### Time-Boxing Cut Line
 
 - **Must-Ship Core (Blocks 0–7 + Block 7b):** Fulfils 100% of `REQUIREMENTS.md` functional, caching, error-handling, progressive-enhancement, Jest/RTL testing, manual a11y/no-JS checks, and comprehensive `README.md` criteria.
 - **Stretch Priority 1 (Block 8):** Playwright E2E (`javaScriptEnabled: false`, JS-enabled flow, `@axe-core/playwright`) backed by the zero-dependency `node:http` stub server via `MEALDB_API_BASE_URL`.
-- **Stretch Priority 2 (Block 9a):** Live Netlify deployment (`netlify.toml` + security headers + live URL added to `README.md`).
+- **Stretch Priority 2 (Block 9a):** Live Netlify deployment (Netlify Blobs backing store for `ServerCache` + `netlify.toml` + security headers/CSP + live URL added to `README.md`).
 - **Stretch Priority 3 (Block 9b — first to cut):** GitHub Actions CI workflow (`.github/workflows/ci.yml`).
 
 ---
@@ -250,7 +255,7 @@ Patterns from the wider Next.js / Node / React / Accessibility community (2025�
 | **3\. Meal List View** | 3.1–3.4 (Responsive grid, `MealCard` fields, loading states, `EmptyState`) | Block 0, Block 4, Block 6 |
 | **4\. Pagination** | 4.1–4.7 (>12 results, 12/page, Prev/Next/numbers, no-JS URL params, state preservation, page count, edge cases) | Block 1, Block 6, Block 8 |
 | **5\. Recipe Detail Page** | 5.1–5.7 (`/meals/[id]`, full image, metadata, ingredients/measures, instructions, tags/YouTube, back nav) | Block 1, Block 3, Block 7 |
-| **6\. API Caching** | 6.1–6.3 (Caching implementation, invalidation strategies) | Block 2, Block 3, Block 6, Block 7 |
+| **6\. API Caching** | 6.1–6.3 (Caching implementation, invalidation strategies) | Block 2, Block 3, Block 6, Block 7, Block 9 |
 | **7\. Error Handling** | 7.1–7.2 (Network errors with friendly UI, invalid meal ID) | Block 3, Block 4, Block 6, Block 7 |
 | **8\. Testing** | 8.1 (Components, API service functions, caching) | Block 1, Block 2, Block 3, Block 5, Block 6, Block 7, Block 8 |
 | **General Must Haves** | Strict TypeScript, `getServerSideProps` SSR, no-JS progressive enhancement, clean structure | All Blocks (0–9) |
