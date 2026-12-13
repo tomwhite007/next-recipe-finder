@@ -25,40 +25,7 @@ export interface MealSummary {
   strCountry?: string | null;
 }
 
-export interface Category {
-  idCategory: string;
-  strCategory: string;
-  strCategoryThumb: string;
-  strCategoryDescription: string;
-}
-
-export interface Area {
-  strArea: string;
-}
-
 export interface Ingredient {
   ingredient: string;
   measure: string;
-}
-
-export interface MealResponse {
-  meals: Meal[] | null;
-}
-
-export interface MealSummaryResponse {
-  meals: MealSummary[] | null;
-}
-
-export interface CategoryResponse {
-  categories: Category[];
-}
-
-export interface AreaResponse {
-  meals: Area[];
-}
-
-export interface MealFilters {
-  categories?: string[];
-  areas?: string[];
-  ingredients?: string[];
 }
