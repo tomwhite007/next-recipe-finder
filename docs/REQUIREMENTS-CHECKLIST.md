@@ -104,7 +104,7 @@ Cross-reference of every specification in [`REQUIREMENTS.md`](../REQUIREMENTS.md
 
 ## Submission Guidelines ([`ORIGINAL-README.md`](./ORIGINAL-README.md))
 
-- [ ] **Create a public GitHub repository with the solution** — Pending final repository publication / submission.
+- [x] **Create a public GitHub repository with the solution** — Published at [https://github.com/tomwhite007/next-recipe-finder](https://github.com/tomwhite007/next-recipe-finder).
 - [x] **Ensure all tests pass (`npm test` / `npm run test:coverage`)** — Verified (`31` Jest suites, `225` tests passing; `99.67%` statements, `99.04%` branches, `100%` functions, `99.67%` lines).
 - [x] **Ensure the build completes (`npm run build`)** — Verified against Next.js `16.5.1` production build alongside `npm run lint`, `npm run typecheck`, and `npm run test:e2e:run`.
 
