@@ -3,9 +3,10 @@
 A progressively enhanced, server-rendered recipe discovery application built with the Next.js Pages Router and backed by [TheMealDB](https://www.themealdb.com/api.php). Every core user journey—searching, multi-select category and cuisine/area filtering, pagination, recipe detail navigation, and error recovery—works with JavaScript disabled via standard HTML `GET` forms and `getServerSideProps`, whilst JavaScript adds scroll-preserving transitions, optimistic checkbox state, delayed loading feedback, and polite live-region announcements.
 
 - **Specifications & brief:** [REQUIREMENTS.md](./REQUIREMENTS.md) · [ORIGINAL-README.md](./ORIGINAL-README.md)
-- **Architecture Decision Records:** [docs/DECISIONS.md](./docs/DECISIONS.md) (ADR-001–ADR-007)
+- **Architecture Decision Records:** [docs/DECISIONS.md](./docs/DECISIONS.md) (ADR-001–ADR-008)
 - **Empirical API Contract:** [docs/themealdb-api-contract.md](./docs/themealdb-api-contract.md)
 - **Implementation Plan:** [docs/Assessment-Plan.md](./docs/Assessment-Plan.md)
+- **Live Deployment:** *(Deploy via `netlify.toml` on Netlify; add the verified `https://...netlify.app` URL here once live)*
 
 ---
 
@@ -14,8 +15,8 @@ A progressively enhanced, server-rendered recipe discovery application built wit
 - **Zero-JS progressive enhancement:** Unified `<form id="recipe-search-form" method="GET" action="/">` using HTML5 `form="recipe-search-form"` association on external checkboxes and a `<noscript>`-wrapped `"Apply Filters"` submit button ([ADR-002](./docs/DECISIONS.md#adr-002-unified-get-form-via-html5-form-attribute)).
 - **Resilient TheMealDB integration:** Handles HTTP `200` error envelopes, `strArea → strCountry[]` demonym migration, two-path search/filter composition without N+1 `lookup.php` requests ([ADR-004](./docs/DECISIONS.md#adr-004-two-path-search-and-filter-composition-with-scoped-deduplication)), dynamic `1..N` ingredient parsing, and the `700×700` image ceiling ([ADR-006](./docs/DECISIONS.md#adr-006-side-by-side-11-recipe-detail-header-matching-themealdbs-700700-image-ceiling)).
 - **WCAG 2.2 AA accessibility:** Semantic landmarks (`<header>`, `<search>`, `<aside>`, `<main>`, `<section>`, `<footer>`), skip link, `scroll-padding-top: 5rem`, `:focus-visible` outlines, `320px` reflow, `prefers-reduced-motion`, `forced-colors` hygiene, and dual-mode `@axe-core/playwright` audits across 8 routes.
-- **Two-tier caching & defensive boundaries:** Bounded `lru-cache` `ServerCache` adapter ([ADR-005](./docs/DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis)) paired with tiered `Cache-Control` / `Netlify-CDN-Cache-Control` headers, Zod `safeParse` validation, open-redirect protection (`getSafeReturnPath`), and baseline HTTP security headers in [`next.config.ts`](./next.config.ts).
-- **Strict verification gates:** TypeScript `strict: true` (zero `any`), ESLint, 31 Jest suites (`225` tests, enforced global coverage thresholds), and 31 offline Playwright E2E tests.
+- **Two-tier caching & defensive boundaries:** Bounded `lru-cache` L1 + automatic Netlify Blobs L2 `ServerCache` adapter ([ADR-005](./docs/DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis), [ADR-008](./docs/DECISIONS.md#adr-008-two-level-server-cache-in-memory-l1--netlify-blobs-l2)) paired with tiered `Cache-Control` / `Netlify-CDN-Cache-Control` headers, Zod `safeParse` validation, open-redirect protection (`getSafeReturnPath`), and baseline HTTP + edge CSP security headers in [`next.config.ts`](./next.config.ts) and [`netlify.toml`](./netlify.toml).
+- **Strict verification gates:** TypeScript `strict: true` (zero `any`), ESLint, 33 Jest suites (`260` tests, enforced global coverage thresholds), and 33 offline Playwright E2E tests.
 
 ---
 
@@ -28,7 +29,7 @@ A progressively enhanced, server-rendered recipe discovery application built wit
 | Language | TypeScript (`strict: true`) | `6.0.3` |
 | Styling | Tailwind CSS (CSS-first `@theme`, light-only) | `4.3.5` |
 | Validation | Zod | `4.6.7` |
-| Server Cache | `lru-cache` (bounded adapter simulating Redis) | `11.6.0` |
+| Server Cache | `lru-cache` (L1) + `@netlify/blobs` (L2 on Netlify) | `11.6.0` / `11.1.13` |
 | Unit / Integration Tests | Jest + React Testing Library | `30.5.2` / `16.3.3` |
 | E2E & A11y Audits | Playwright + `@axe-core/playwright` | `1.66.0` / `4.14.1` |
 | Node.js Runtime | Node 22+ LTS ([`.nvmrc`](./.nvmrc) / `engines`) | `>=22` |
@@ -68,10 +69,10 @@ Next.js 16 decouples ESLint from `next build`, so linting and typechecking are r
 | `start` | `npm start` | Serve the production build locally. |
 | `lint` | `npm run lint` | Run ESLint across the repository (`0` errors / `0` warnings). |
 | `typecheck` | `npm run typecheck` | Run TypeScript (`tsc --noEmit`) with `strict: true`. |
-| `test` | `npm test` | Run all 31 Jest suites (`jsdom` + `@jest-environment node`). |
+| `test` | `npm test` | Run all 33 Jest suites (`jsdom` + `@jest-environment node`). |
 | `test:watch` | `npm run test:watch` | Run Jest in interactive watch mode. |
 | `test:coverage` | `npm run test:coverage` | Run Jest and enforce global `coverageThreshold` gates. |
-| `test:e2e` | `npm run test:e2e` | Build the production app and run all 31 offline Playwright tests. |
+| `test:e2e` | `npm run test:e2e` | Build the production app and run all 33 offline Playwright tests. |
 | `test:e2e:run` | `npm run test:e2e:run` | Run Playwright against an existing production `.next` build. |
 
 ---
@@ -91,7 +92,7 @@ The codebase separates a pure, framework-free **Functional Core** (`lib/domain/`
 │   └── *.spec.ts        # JS-enabled and javaScriptEnabled: false Playwright + axe specs
 ├── hooks/               # useIsLg.ts, useRouteLoading.ts (+ co-located tests)
 ├── lib/
-│   ├── cache/           # Bounded lru-cache ServerCache adapter (+ tests)
+│   ├── cache/           # Bounded lru-cache L1 + Netlify Blobs L2 ServerCache adapter (+ tests)
 │   ├── domain/          # Pure meal DTO mapping, filter algebra, pagination, string dedupe (+ tests)
 │   ├── http/            # Shared Cache-Control / Netlify-CDN-Cache-Control helpers (+ tests)
 │   ├── schemas/         # Zod query-parameter normalisation & bounds (+ tests)
@@ -100,7 +101,8 @@ The codebase separates a pure, framework-free **Functional Core** (`lib/domain/`
 ├── pages/               # Pages Router routes (index.tsx, meals/[id].tsx, 404.tsx, _app.tsx, _document.tsx, _error.tsx, api/health.ts)
 ├── styles/              # Tailwind v4 @theme tokens & accessibility base rules (globals.css)
 ├── tests/               # Top-level route & API handler tests (tests/api/, tests/pages/)
-└── types/               # Raw upstream TheMealDB TypeScript interfaces (meal.ts)
+├── types/               # Raw upstream TheMealDB TypeScript interfaces (meal.ts)
+└── netlify.toml         # Netlify build (Node 22 LTS) & edge security/CSP headers
 ```
 
 ### Architecture Decision Records
@@ -116,6 +118,7 @@ Full context, alternatives, trade-offs, and reversal paths live in [docs/DECISIO
 | [ADR-005](./docs/DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis) | Bounded `lru-cache` adapter (`ServerCache`) attached to `globalThis`, decoupling the service layer so Redis can replace it without touching callers. |
 | [ADR-006](./docs/DECISIONS.md#adr-006-side-by-side-11-recipe-detail-header-matching-themealdbs-700700-image-ceiling) | Responsive `1:1` side-by-side detail header (`288×288` on `sm`, `352×352` on `md+`) aligned to TheMealDB's `700×700` image ceiling without upscaling or cropping. |
 | [ADR-007](./docs/DECISIONS.md#adr-007-colocated-form-state-with-ref-and-formdata-coordination) | Colocated draft/optimistic form state coordinated via `searchInputRef` and native `FormData`, avoiding full-page keystroke re-renders. |
+| [ADR-008](./docs/DECISIONS.md#adr-008-two-level-server-cache-in-memory-l1--netlify-blobs-l2) | Two-level `ServerCache` pairing local `lru-cache` L1 with an automatic `@netlify/blobs` L2 backing store in Netlify serverless runtimes. |
 
 ---
 
@@ -147,7 +150,7 @@ Caching operates in two complementary layers, keeping upstream data caching sepa
 
 | Layer | Module | Configuration & Behaviour | Invalidation & Guardrails |
 | --- | --- | --- | --- |
-| **Layer 1: Upstream Data Cache** | [`ServerCache`](./lib/cache/serverCache.ts) + [`mealdb` service](./lib/services/mealdb/index.ts) | Bounded `lru-cache` (`DEFAULT_MAX_ENTRIES = 200`) on `globalThis` ([ADR-005](./docs/DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis)); `METADATA_TTL_MS = 24h` (`categories`, `areas`), `QUERY_TTL_MS = 5m` (`search`, `filter`, `detail`); lean `searchMealSchema` entries; `ttlResolution: 0` for deterministic clock tests. | `shouldCache` prevents negative caching of empty or `not_found`/`invalid_id` entries; thrown `MealDbRequestError` failures are never cached; `invalidateMealDbCache(prefix)` and `invalidateMealById(id)` clear keys/prefixes programmatically. |
+| **Layer 1: Upstream Data Cache** | [`ServerCache`](./lib/cache/serverCache.ts) + [`netlifyBlobsStore`](./lib/cache/netlifyBlobsStore.ts) + [`mealdb` service](./lib/services/mealdb/index.ts) | Bounded `lru-cache` L1 (`DEFAULT_MAX_ENTRIES = 200`) on `globalThis` ([ADR-005](./docs/DECISIONS.md#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis)), automatically backed by a Netlify Blobs L2 store (`recipe-finder-cache`) in Netlify runtimes ([ADR-008](./docs/DECISIONS.md#adr-008-two-level-server-cache-in-memory-l1--netlify-blobs-l2)). Stores `{ value, expiresAt }` envelopes with `METADATA_TTL_MS = 24h` (`categories`, `areas`) and `QUERY_TTL_MS = 5m` (`search`, `filter`, `detail`); hydrates L1 with remaining TTL on L2 hits and degrades cleanly to L1 if Blobs is unavailable. | `shouldCache` prevents negative caching of empty or `not_found`/`invalid_id` entries; thrown `MealDbRequestError` failures are never cached; async `invalidateMealDbCache(prefix)` and `invalidateMealById(id)` clear L1 and L2 (using percent-encoded prefix keys capped at `512` bytes and `deleteAll()` for full clears). |
 | **Layer 2: HTTP & CDN Edge Cache** | [`cacheHeaders.ts`](./lib/http/cacheHeaders.ts) used in [`pages/index.tsx`](./pages/index.tsx), [`pages/meals/[id].tsx`](./pages/meals/%5Bid%5D.tsx), [`pages/api/health.ts`](./pages/api/health.ts) | **Default landing (`/`):** `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400` + matching `Netlify-CDN-Cache-Control: public, durable, ...`<br>**Active queries & valid `/meals/[id]`:** `s-maxage=60, stale-while-revalidate=300` + matching `Netlify-CDN-Cache-Control`. | **Upstream errors (`503` / partial `200` filter degradation), `404` responses, and `/api/health`:** `Cache-Control: no-store`. |
 
 **Explicit trade-off:** `ServerCache` delegates bounded LRU eviction and TTL expiry directly to `lru-cache` and deliberately omits in-process background SWR promises or singleflight machinery. Offloading `stale-while-revalidate` to HTTP/CDN headers avoids spawning unawaited Node background promises that serverless runtimes can freeze or terminate as soon as an HTTP response flushes.
@@ -158,12 +161,12 @@ Caching operates in two complementary layers, keeping upstream data caching sepa
 
 Tests follow the hybrid placement convention in [ADR-003](./docs/DECISIONS.md#adr-003-hybrid-test-placement-co-located-modules-and-top-level-tests-for-routes):
 
-- **Unit, component, API & SSR integration (`npm run test:coverage`):** `31` Jest suites (`225` tests) passing against global `coverageThreshold` gates (`98%` statements, `95%` branches, `100%` functions, `98%` lines).
+- **Unit, component, API & SSR integration (`npm run test:coverage`):** `33` Jest suites (`260` tests) passing against global `coverageThreshold` gates (`98%` statements, `95%` branches, `100%` functions, `98%` lines).
   - Pure domain, cache, HTTP header, API route (`tests/api/`), and `getServerSideProps` (`tests/pages/`) tests run under `@jest-environment node`, with HTTP mocked solely at the service boundary via injectable `fetch`.
   - Component and hook tests run in `jsdom` via React Testing Library (`getByRole`, `getByLabelText`) with a feature-detected `<search>` prototype polyfill in [`jest.setup.js`](./jest.setup.js).
-- **Offline End-to-End & Accessibility (`npm run test:e2e`):** `31` Playwright tests across Chromium backed by [`e2e/mock-mealdb/server.mjs`](./e2e/mock-mealdb/server.mjs) (a zero-dependency `node:http` stub simulating migrated demonyms, transient/permanent 500s, leading-whitespace names, and delayed responses):
-  - `18` JS-enabled tests covering search, multi-select OR/AND filtering, pagination clamping, recipe detail edge cases, open-redirect sanitisation, transient retry recovery, keyboard skip-link navigation, `150ms` loading feedback, `320px` mobile reflow, and `8` `@axe-core/playwright` audits.
-  - `13` `javaScriptEnabled: false` tests verifying open desktop `<details>`, cross-element ADR-002 submissions via both `"Search"` and `<noscript>` `"Apply Filters"`, badge/pagination/back links, `try again` error recovery, `320px` native `<summary>` toggling, and `8` `@axe-core/playwright` audits (with parsed `<noscript>` children unwrapped for DOM inspection).
+- **Offline End-to-End & Accessibility (`npm run test:e2e`):** `33` Playwright tests across Chromium backed by [`e2e/mock-mealdb/server.mjs`](./e2e/mock-mealdb/server.mjs) (a zero-dependency `node:http` stub simulating migrated demonyms, transient/permanent 500s, leading-whitespace names, and delayed responses):
+  - `19` JS-enabled tests covering search, multi-select OR/AND filtering, pagination clamping, recipe detail edge cases, open-redirect sanitisation, transient retry recovery, keyboard skip-link navigation, `150ms` loading feedback, `320px` mobile reflow, and `8` `@axe-core/playwright` audits.
+  - `14` `javaScriptEnabled: false` tests verifying open desktop `<details>`, cross-element ADR-002 submissions via both `"Search"` and `<noscript>` `"Apply Filters"`, badge/pagination/back links, `try again` error recovery, `320px` native `<summary>` toggling, and `8` `@axe-core/playwright` audits (with parsed `<noscript>` children unwrapped for DOM inspection).
 
 ---
 
@@ -210,6 +213,6 @@ Live probing uncovered several undocumented upstream behaviours—detailed in [T
 
 ## Production-Hardening Notes
 
-- **Distributed cache & stampede protection:** In serverless or multi-instance deployments, `globalThis` in-memory `ServerCache` state is warm-instance best-effort only. Swap `lru-cache` inside [`lib/cache/serverCache.ts`](./lib/cache/serverCache.ts) for Redis (e.g. Upstash Redis) or Netlify Blobs without changing [`lib/services/mealdb/`](./lib/services/mealdb/index.ts), and layer cross-instance singleflight / request coalescing on cold misses.
-- **On-demand & webhook invalidation:** Expose an authenticated or signed invalidation endpoint that invokes `invalidateMealById` / `invalidateMealDbCache` alongside CDN cache-tag or path purges when upstream recipes update.
-- **Edge CSP & CI pipeline:** Baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY`) are configured in [`next.config.ts`](./next.config.ts). Layer strict nonce/hash Content Security Policy headers at the CDN/edge (`netlify.toml`), and run `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run build`, and `npm run test:e2e:run` on Node 22 LTS in CI.
+- **Distributed cache & stampede protection:** Local development, Jest tests, and offline E2E runs use `lru-cache` L1 alone with zero external infrastructure; on Netlify, [`getServerCache`](./lib/cache/serverCache.ts) automatically pairs L1 with [`netlifyBlobsStore`](./lib/cache/netlifyBlobsStore.ts) (`@netlify/blobs`) so cached upstream responses persist across serverless cold starts and concurrent instances ([ADR-008](./docs/DECISIONS.md#adr-008-two-level-server-cache-in-memory-l1--netlify-blobs-l2)). For multi-region/non-Netlify hosting or cross-instance cold-miss locking, swap `CacheBackingStore` for Redis (e.g. Upstash Redis) without modifying [`lib/services/mealdb/`](./lib/services/mealdb/index.ts).
+- **On-demand & webhook invalidation:** Expose an authenticated or signed invalidation endpoint that awaits `invalidateMealById` / `invalidateMealDbCache` alongside CDN cache-tag or path purges when upstream recipes update.
+- **Edge CSP & CI pipeline:** Baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY`) are configured in [`next.config.ts`](./next.config.ts), and [`netlify.toml`](./netlify.toml) pins Node 22 LTS alongside `Strict-Transport-Security` and `Content-Security-Policy` (permitting `https://www.themealdb.com` images and `https://www.youtube-nocookie.com` recipe video embeds). As a further hardening step, replace `'unsafe-inline'` with per-request nonce-based CSP in Next.js middleware and run `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run build`, and `npm run test:e2e:run` on Node 22 LTS in CI.

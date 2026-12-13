@@ -11,6 +11,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
 | [ADR-005](#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis) | Bounded in-memory cache adapter via `lru-cache` (simulating Redis) | Accepted |
 | [ADR-006](#adr-006-side-by-side-11-recipe-detail-header-matching-themealdbs-700700-image-ceiling) | Side-by-side 1:1 recipe detail header matching TheMealDB's 700×700 image ceiling | Accepted |
 | [ADR-007](#adr-007-colocated-form-state-with-ref-and-formdata-coordination) | Colocated form state with ref-and-`FormData` coordination | Accepted |
+| [ADR-008](#adr-008-two-level-server-cache-in-memory-l1--netlify-blobs-l2) | Two-level server cache (in-memory L1 + Netlify Blobs L2) | Accepted |
 
 ---
 
@@ -117,6 +118,7 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - In serverless production environments, in-memory state is warm-instance best-effort only and is not shared across concurrent instances.
 - **Production Migration Path (Swapping `lru-cache` for Redis):**
   Because the service layer talks exclusively to the `ServerCache` adapter (and `getOrSet` is already `async`), replacing `lru-cache` with Redis (or Netlify Blobs) is isolated to `lib/cache/serverCache.ts`: swap the backing client, serialise/deserialise JSON values with Redis `PX` TTLs, and implement `invalidateByPrefix` via Redis key scanning/tag sets without touching `lib/services/mealdb/` or any page route.
+- **Evolution:** Extended in [ADR-008](#adr-008-two-level-server-cache-in-memory-l1--netlify-blobs-l2) to pair the local `lru-cache` L1 store with an automatic Netlify Blobs L2 backing store in Netlify serverless runtimes.
 
 ---
 
@@ -154,3 +156,22 @@ This log records key architectural decisions, trade-offs, and assumptions made w
   - Keeps both components 100% controlled internally, preserving immediate optimistic mobile summary counts (`Filters (N active)`), `"Clear all"` visibility, and keyboard focus across external resets.
   - Introduces a narrow, read-only DOM ref bridge (`searchInputRef`, read strictly inside event handlers to satisfy React 19 `react-hooks/refs`) with a clean fallback to committed `searchQuery` when `FilterPanel` is rendered standalone.
   - Couples `SearchBar` and `FilterPanel` directly to `next/router`'s `useRouter` for client-side navigation (readily mocked in Jest and consistent with `FilterPanel`'s existing `useIsLg` hook usage).
+
+---
+
+## ADR-008: Two-Level Server Cache (In-Memory L1 + Netlify Blobs L2)
+
+- **Status:** Accepted
+- **Context:** Under [ADR-005](#adr-005-bounded-in-memory-cache-adapter-via-lru-cache-simulating-redis), `ServerCache` kept upstream TheMealDB responses solely inside a process-local `lru-cache` instance. Whilst ideal for zero-infrastructure local development, Jest tests, and offline Playwright runs, serverless runtimes (such as Netlify Functions) spin up isolated, ephemeral function instances where process-local memory is lost across cold starts and unshared across concurrent instances.
+- **Decision:** Keep `lru-cache` as a fast warm-instance **L1** cache and introduce an optional **L2** `CacheBackingStore` interface implemented by `lib/cache/netlifyBlobsStore.ts` (`@netlify/blobs`), wired automatically in `getServerCache()` when `isNetlifyBlobsEnvironment()` detects `NETLIFY_BLOBS_CONTEXT` or `NETLIFY === "true"`:
+  - **Lazy store resolution:** Never invoke `@netlify/blobs`'s `getStore()` at module import or `createNetlifyBlobsStore()` construction time; resolve the store inside each async operation so Netlify's per-request Blobs context is always populated.
+  - **Explicit `expiresAt` envelope TTLs:** Because Netlify Blobs provides no native per-key TTL, wrap values in `{ value, expiresAt }`. On L2 hits, re-hydrate L1 using the remaining TTL (`expiresAt - now()`) and delete expired L2 blobs lazily on read.
+  - **URL-safe, length-bounded prefix-preserving keys:** Percent-encode cache keys and dots (`encodeBlobKey`), skipping L2 writes/reads when an encoded key exceeds `512` bytes (`MAX_BLOB_KEY_BYTES`, leaving those entries in L1 under Netlify Blobs' `600`-byte key ceiling) whilst preserving exact prefix matching for `list({ prefix, paginate: true })` and using `store.deleteAll()` for full clears.
+  - **Async invalidation & graceful degradation:** Make `invalidate`, `invalidateByPrefix`, and `clear` (plus the service-layer wrappers `invalidateMealDbCache` and `invalidateMealById`) `async` so L1 and L2 stay consistent; catch backing-store failures inside `ServerCache` with PII-safe warnings (`operation` and error `name` only), falling back cleanly to L1 + upstream fetch.
+- **Alternatives Considered:**
+  - *Replacing `lru-cache` completely with Netlify Blobs:* Eliminates L1 memory, but adds a remote Blob read/write round-trip on every warm serverless hit and breaks zero-infrastructure local/CI execution without extra mock plumbing.
+  - *Requiring external Redis credentials in production:* Stronger atomic `TTL`/`SCAN` semantics and cross-instance locking, but introduces external infrastructure provisioning and credentials when Netlify Blobs is already built into the deployment target.
+- **Trade-offs & Consequences:**
+  - Preserves zero-infrastructure local development (`npm run dev`), deterministic Jest tests, and offline Playwright E2E runs (`backingStore` remains `undefined` outside Netlify) whilst sharing cached upstream responses across Netlify serverless cold starts and concurrent instances.
+  - Avoids extra Blob reads on hot warm-instance hits via L1 hydration with remaining TTL.
+  - Does not provide distributed singleflight locking across simultaneous cold misses (two concurrent cold instances may each fetch the same key once before populating Blobs); adding Redis `SET NX` or an external lock remains a drop-in `CacheBackingStore` swap.
