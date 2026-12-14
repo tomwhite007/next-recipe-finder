@@ -32,8 +32,8 @@ function YoutubeFallbackLink({ youtubeUrl }: YoutubeFallbackLinkProps) {
 }
 
 /**
- * Semantic recipe detail article displaying progressive back navigation, a
- * `preload` hero image (or accessible fallback), metadata badges, structured
+ * Semantic recipe detail article displaying progressive back navigation, an
+ * eager, high-priority hero image (or accessible fallback), metadata badges, structured
  * ingredients, step-by-step instructions, and an optional privacy-enhanced
  * YouTube video preview with progressive fallback links.
  */
@@ -63,7 +63,7 @@ export default function MealDetail({ meal, returnPath }: MealDetailProps) {
               src={meal.thumbnail}
               alt={meal.name}
               fill
-              preload
+              loading="eager"
               fetchPriority="high"
               sizes="(max-width: 639px) 100vw, (max-width: 767px) 288px, 352px"
               className="object-cover"

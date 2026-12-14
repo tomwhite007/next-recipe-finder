@@ -212,7 +212,7 @@ Live probing uncovered several undocumented upstream behaviours—detailed in [T
 ### Next.js 16 & Toolchain Nuances
 
 - **Decoupled linting:** `next build` no longer runs ESLint in Next.js 16, so `npm run lint` and `npm run typecheck` run explicitly alongside tests and builds.
-- **Image preloading:** `next/image` deprecates `priority` in Next.js 16 in favour of `preload` (used on detail hero images alongside `fetchPriority="high"`).
+- **Image preloading:** `next/image` deprecates `priority` in Next.js 16 in favour of explicit `loading="eager"`, `fetchPriority="high"`, and `preload`. Under Pages Router with React 19, [`MealDetail`](./components/MealDetail.tsx) intentionally pairs `loading="eager"` with `fetchPriority="high"` rather than `preload`: React 19's `react-dom/server` already hoists a single `<link rel="preload" as="image" ... fetchPriority="high">` during SSR, whereas `next/image`'s `preload` prop renders a duplicate SSR `<link>` via `next/head` and appends a late `<link rel="preload">` inside `useEffect` after the `<img>` has mounted on client-side navigations (triggering Chrome's unused-preload console warning).
 - **Exact dependency pinning:** `.npmrc` sets `save-exact=true`, requiring peer-dependency compatibility checks before adding packages such as Zod, Playwright, and `@axe-core/playwright`.
 - **Jest environment split & `<search>` polyfill:** `jsdom` lacks `<search>` element prototype support (feature-detected in [`jest.setup.js`](./jest.setup.js)), and server-side SSR, service, cache, and API tests run explicitly under `@jest-environment node`.
 

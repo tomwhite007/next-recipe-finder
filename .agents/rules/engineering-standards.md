@@ -33,7 +33,7 @@ Follow these standards across all pages, components, domain modules, API routes,
 - **Minimal DTOs:** Pass lean UI DTOs (`MealCardDto`, `MealDetailDto`) from `getServerSideProps`—never serialise raw upstream API records into `__NEXT_DATA__`.
 - **JSON serialisation safety:** Emit `null` (never `undefined`) for absent optional DTO fields.
 - **Parallel I/O without N+1:** Run independent upstream fetches via `Promise.all` / `Promise.allSettled`; never issue N+1 `lookup.php` detail calls on list pages.
-- **Image LCP hygiene:** Use Next.js 16 `preload` (not deprecated `priority`) for detail hero images, and avoid `loading="lazy"` on above-the-fold first-row meal cards.
+- **Image LCP hygiene:** Use `loading="eager"` and `fetchPriority="high"` (not deprecated `priority`, and omitting `preload` on Pages Router with React 19 to avoid duplicate SSR `<link rel="preload">` tags and late `next/head` client-navigation preload warnings) for detail hero images, and avoid `loading="lazy"` on above-the-fold first-row meal cards.
 
 ## 5. Validation, Security & Resilience
 
