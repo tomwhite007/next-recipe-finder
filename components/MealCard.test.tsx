@@ -149,7 +149,7 @@ describe("MealCard", () => {
     expect(lazyImage).toHaveAttribute("loading", "lazy");
     expect(lazyImage).toHaveAttribute(
       "sizes",
-      "(max-width: 639px) 100vw, (max-width: 767px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 38vw, 310px",
+      "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, (max-width: 1279px) 38vw, 310px",
     );
 
     rerender(

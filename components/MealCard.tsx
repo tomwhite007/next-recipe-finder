@@ -99,7 +99,7 @@ function CardImage({ src, isPriority }: CardImageProps) {
         fill
         loading={isPriority ? "eager" : "lazy"}
         className="object-cover"
-        sizes="(max-width: 639px) 100vw, (max-width: 767px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 38vw, 310px"
+        sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, (max-width: 1279px) 38vw, 310px"
       />
     </div>
   );
