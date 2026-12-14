@@ -318,7 +318,7 @@ export default function Home({
             />
           ) : (
             <>
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">
+              <h2 className="text-base font-medium text-gray-700 mb-4">
                 {resultsSummaryText}
               </h2>
 
